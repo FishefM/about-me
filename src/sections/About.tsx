@@ -1,9 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import TechIcon from '../components/TechIcon';
 import { SpotlightCard } from '../components/KineticUI';
+import TechRubiksCube from '../components/TechRubiksCube';
 import perfilImage from '../assets/perfil.png';
-import { technicalSkills } from '../data/skills';
 
 const About: React.FC = () => (
   <section id="about" className="py-20 md:py-32 px-4 sm:px-6 relative">
@@ -31,7 +30,7 @@ const About: React.FC = () => (
         </SpotlightCard>
       </motion.div>
 
-      {/* Bio + Interactive Skill Cards */}
+      {/* Bio + Interactive 3x3 Tech Rubik's Cube */}
       <div className="lg:col-span-7 space-y-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -67,30 +66,15 @@ const About: React.FC = () => (
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
-          {technicalSkills.map((skill, idx) => (
-            <motion.div
-              key={skill}
-              initial={{ opacity: 0, y: 18, scale: 0.96 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: false, amount: 0.2 }}
-              transition={{ duration: 0.45, delay: idx * 0.06 }}
-              whileHover={{ y: -3 }}
-            >
-              <SpotlightCard
-                spotlightColor="rgba(124, 58, 237, 0.16)"
-                className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 p-4 hover:border-violet-600/50 transition-colors cursor-default"
-              >
-                <div className="flex items-center gap-3">
-                  <TechIcon name={skill} className="text-xl text-violet-600 shrink-0" />
-                  <span className="font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                    {skill}
-                  </span>
-                </div>
-              </SpotlightCard>
-            </motion.div>
-          ))}
-        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: false, amount: 0.15 }}
+          transition={{ duration: 0.6, delay: 0.15 }}
+          className="pt-1"
+        >
+          <TechRubiksCube />
+        </motion.div>
       </div>
     </div>
   </section>

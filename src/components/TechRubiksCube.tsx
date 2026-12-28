@@ -1,0 +1,714 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { FiShuffle, FiRotateCcw, FiCheck } from 'react-icons/fi';
+import TechIcon from './TechIcon';
+import { technicalSkills } from '../data/skills';
+
+type Axis = 'x' | 'y' | 'z';
+type Dir = 1 | -1;
+type FaceKey = 'front' | 'right' | 'top' | 'left' | 'bottom' | 'back';
+type Vec3 = [number, number, number];
+type Mat3 = [Vec3, Vec3, Vec3];
+
+interface FaceSpec {
+  key: FaceKey;
+  skill: string;
+  shortLabel: string;
+  normal: Vec3;
+  // Sticker visual styling
+  bg: string;
+  border: string;
+  iconColor: string;
+  dotColor: string;
+  // Camera angles to look directly at this face
+  viewX: number;
+  viewY: number;
+  // Local CSS transform for placing sticker on cubie
+  faceTransform: (half: number) => string;
+}
+
+const FACES: FaceSpec[] = [
+  {
+    key: 'front',
+    skill: technicalSkills[0] ?? 'React / Next.js',
+    shortLabel: 'React / Next',
+    normal: [0, 0, 1],
+    bg: 'bg-sky-500/90 dark:bg-sky-500/85',
+    border: 'border-sky-300/60',
+    iconColor: 'text-white',
+    dotColor: 'bg-sky-400',
+    viewX: -18,
+    viewY: -22,
+    faceTransform: (h) => `translateZ(${h}px)`,
+  },
+  {
+    key: 'right',
+    skill: technicalSkills[1] ?? 'TypeScript',
+    shortLabel: 'TypeScript',
+    normal: [1, 0, 0],
+    bg: 'bg-blue-600/90 dark:bg-blue-600/85',
+    border: 'border-blue-300/60',
+    iconColor: 'text-white',
+    dotColor: 'bg-blue-500',
+    viewX: -18,
+    viewY: -112,
+    faceTransform: (h) => `rotateY(90deg) translateZ(${h}px)`,
+  },
+  {
+    key: 'top',
+    skill: technicalSkills[2] ?? 'Expo',
+    shortLabel: 'Expo',
+    normal: [0, -1, 0],
+    bg: 'bg-zinc-100 dark:bg-zinc-200',
+    border: 'border-white',
+    iconColor: 'text-zinc-900',
+    dotColor: 'bg-zinc-300',
+    viewX: -68,
+    viewY: -22,
+    faceTransform: (h) => `rotateX(90deg) translateZ(${h}px)`,
+  },
+  {
+    key: 'left',
+    skill: technicalSkills[3] ?? 'React Native',
+    shortLabel: 'React Native',
+    normal: [-1, 0, 0],
+    bg: 'bg-violet-600/95 dark:bg-violet-600/90',
+    border: 'border-violet-300/60',
+    iconColor: 'text-white',
+    dotColor: 'bg-violet-500',
+    viewX: -18,
+    viewY: 68,
+    faceTransform: (h) => `rotateY(-90deg) translateZ(${h}px)`,
+  },
+  {
+    key: 'bottom',
+    skill: technicalSkills[4] ?? 'Kotlin',
+    shortLabel: 'Kotlin',
+    normal: [0, 1, 0],
+    bg: 'bg-gradient-to-br from-fuchsia-600 to-orange-500',
+    border: 'border-orange-300/60',
+    iconColor: 'text-white',
+    dotColor: 'bg-fuchsia-500',
+    viewX: 62,
+    viewY: -22,
+    faceTransform: (h) => `rotateX(-90deg) translateZ(${h}px)`,
+  },
+  {
+    key: 'back',
+    skill: technicalSkills[5] ?? 'Supabase',
+    shortLabel: 'Supabase',
+    normal: [0, 0, -1],
+    bg: 'bg-emerald-500/90 dark:bg-emerald-500/85',
+    border: 'border-emerald-300/60',
+    iconColor: 'text-zinc-950',
+    dotColor: 'bg-emerald-400',
+    viewX: -18,
+    viewY: 158,
+    faceTransform: (h) => `rotateY(180deg) translateZ(${h}px)`,
+  },
+];
+
+const FACE_BY_KEY: Record<FaceKey, FaceSpec> = FACES.reduce(
+  (acc, f) => {
+    acc[f.key] = f;
+    return acc;
+  },
+  {} as Record<FaceKey, FaceSpec>
+);
+
+const IDENTITY: Mat3 = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+// Exact 90-degree rotation matrices matching CSS rotateX/rotateY/rotateZ
+function rotMat90(axis: Axis, dir: Dir): Mat3 {
+  const s = dir;
+  if (axis === 'x') {
+    return [
+      [1, 0, 0],
+      [0, 0, -s],
+      [0, s, 0],
+    ];
+  }
+  if (axis === 'y') {
+    return [
+      [0, 0, s],
+      [0, 1, 0],
+      [-s, 0, 0],
+    ];
+  }
+  return [
+    [0, -s, 0],
+    [s, 0, 0],
+    [0, 0, 1],
+  ];
+}
+
+function mulMat3(a: Mat3, b: Mat3): Mat3 {
+  const out: Mat3 = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c];
+    }
+  }
+  return out;
+}
+
+function mulMat3Vec(m: Mat3, v: Vec3): Vec3 {
+  return [
+    m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+    m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+    m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
+  ];
+}
+
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+// Column-major CSS matrix3d string for an integer 3x3 rotation matrix
+function mat3ToCssMatrix3d(m: Mat3): string {
+  return `matrix3d(${m[0][0]},${m[1][0]},${m[2][0]},0,${m[0][1]},${m[1][1]},${m[2][1]},0,${m[0][2]},${m[1][2]},${m[2][2]},0,0,0,0,1)`;
+}
+
+// Project a 3D world vector onto 2D screen under CSS transform: rotateX(viewX) rotateY(viewY)
+function projectToScreen(v: Vec3, viewXDeg: number, viewYDeg: number): [number, number] {
+  const rx = (viewXDeg * Math.PI) / 180;
+  const ry = (viewYDeg * Math.PI) / 180;
+  const cosY = Math.cos(ry);
+  const sinY = Math.sin(ry);
+  const cosX = Math.cos(rx);
+  const sinX = Math.sin(rx);
+
+  // First apply Ry(viewY)
+  const x1 = v[0] * cosY + v[2] * sinY;
+  const y1 = v[1];
+  const z1 = -v[0] * sinY + v[2] * cosY;
+
+  // Then apply Rx(viewX)
+  const x2 = x1;
+  const y2 = y1 * cosX - z1 * sinX;
+  return [x2, y2];
+}
+
+interface Cubie {
+  id: number;
+  pos: Vec3;
+  rot: Mat3;
+  stickers: Partial<Record<FaceKey, FaceKey>>;
+}
+
+interface Move {
+  axis: Axis;
+  layer: -1 | 0 | 1;
+  dir: Dir;
+  durationMs?: number;
+}
+
+function createSolvedCubies(): Cubie[] {
+  const list: Cubie[] = [];
+  let id = 0;
+  for (let x = -1; x <= 1; x++) {
+    for (let y = -1; y <= 1; y++) {
+      for (let z = -1; z <= 1; z++) {
+        if (x === 0 && y === 0 && z === 0) continue; // Inner core not visible
+        const stickers: Partial<Record<FaceKey, FaceKey>> = {};
+        if (z === 1) stickers.front = 'front';
+        if (z === -1) stickers.back = 'back';
+        if (x === 1) stickers.right = 'right';
+        if (x === -1) stickers.left = 'left';
+        if (y === -1) stickers.top = 'top';
+        if (y === 1) stickers.bottom = 'bottom';
+        list.push({
+          id: id++,
+          pos: [x, y, z],
+          rot: IDENTITY,
+          stickers,
+        });
+      }
+    }
+  }
+  return list;
+}
+
+function applyMoveToCubies(cubies: Cubie[], move: Move): Cubie[] {
+  const axisIdx = move.axis === 'x' ? 0 : move.axis === 'y' ? 1 : 2;
+  const R = rotMat90(move.axis, move.dir);
+  return cubies.map((c) => {
+    if (c.pos[axisIdx] !== move.layer) return c;
+    return {
+      ...c,
+      pos: mulMat3Vec(R, c.pos),
+      rot: mulMat3(R, c.rot),
+    };
+  });
+}
+
+function isCubeSolved(cubies: Cubie[]): boolean {
+  const checks: Array<{ axisIdx: number; layer: number; targetNormal: Vec3 }> = [
+    { axisIdx: 2, layer: 1, targetNormal: [0, 0, 1] },
+    { axisIdx: 2, layer: -1, targetNormal: [0, 0, -1] },
+    { axisIdx: 0, layer: 1, targetNormal: [1, 0, 0] },
+    { axisIdx: 0, layer: -1, targetNormal: [-1, 0, 0] },
+    { axisIdx: 1, layer: -1, targetNormal: [0, -1, 0] },
+    { axisIdx: 1, layer: 1, targetNormal: [0, 1, 0] },
+  ];
+
+  for (const check of checks) {
+    let expectedFace: FaceKey | null = null;
+    for (const cubie of cubies) {
+      if (cubie.pos[check.axisIdx] !== check.layer) continue;
+      // Find which local sticker currently points along targetNormal
+      let found: FaceKey | null = null;
+      for (const localKey of Object.keys(cubie.stickers) as FaceKey[]) {
+        const worldNormal = mulMat3Vec(cubie.rot, FACE_BY_KEY[localKey].normal);
+        if (
+          worldNormal[0] === check.targetNormal[0] &&
+          worldNormal[1] === check.targetNormal[1] &&
+          worldNormal[2] === check.targetNormal[2]
+        ) {
+          found = cubie.stickers[localKey] ?? null;
+          break;
+        }
+      }
+      if (!found) return false;
+      if (expectedFace === null) expectedFace = found;
+      else if (expectedFace !== found) return false;
+    }
+  }
+  return true;
+}
+
+const ALL_FACE_KEYS: FaceKey[] = ['front', 'back', 'right', 'left', 'top', 'bottom'];
+
+const TechRubiksCube: React.FC = () => {
+  const [cubies, setCubies] = useState<Cubie[]>(() => createSolvedCubies());
+  const [activeMove, setActiveMove] = useState<(Move & { key: number }) | null>(null);
+  const [view, setView] = useState<{ x: number; y: number }>({ x: -24, y: -32 });
+  const [smoothView, setSmoothView] = useState(false);
+  const [moveCount, setMoveCount] = useState(0);
+  const [hasScrambled, setHasScrambled] = useState(false);
+  const [activeSkill, setActiveSkill] = useState<FaceKey>('front');
+
+  const moveQueueRef = useRef<Move[]>([]);
+  const historyRef = useRef<Move[]>([]);
+  const activeMoveRef = useRef<(Move & { key: number }) | null>(null);
+  const moveKeyRef = useRef(0);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  // Responsive cubie size (compact on narrow phones, generous on desktop)
+  const [cubieSize, setCubieSize] = useState(54);
+  useEffect(() => {
+    const updateSize = () => {
+      setCubieSize(window.innerWidth < 480 ? 46 : 56);
+    };
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, []);
+
+  const gap = 3;
+  const step = cubieSize + gap;
+  const half = cubieSize / 2;
+
+  const solved = useMemo(() => isCubeSolved(cubies) && activeMove === null, [cubies, activeMove]);
+
+  const startNextMove = useCallback(() => {
+    if (activeMoveRef.current) return;
+    const next = moveQueueRef.current.shift();
+    if (!next) return;
+    moveKeyRef.current += 1;
+    const payload = { ...next, key: moveKeyRef.current };
+    activeMoveRef.current = payload;
+    setActiveMove(payload);
+  }, []);
+
+  const enqueueMoves = useCallback(
+    (moves: Move[], recordHistory = true) => {
+      for (const m of moves) {
+        moveQueueRef.current.push(m);
+        if (recordHistory) {
+          historyRef.current.push({ axis: m.axis, layer: m.layer, dir: m.dir });
+        }
+      }
+      startNextMove();
+    },
+    [startNextMove]
+  );
+
+  const handleTurnComplete = useCallback(() => {
+    const current = activeMoveRef.current;
+    if (!current) return;
+    activeMoveRef.current = null;
+    setCubies((prev) => applyMoveToCubies(prev, current));
+    setActiveMove(null);
+    setMoveCount((c) => c + 1);
+    // Start next queued move on the next tick so React commits state cleanly
+    requestAnimationFrame(() => {
+      startNextMove();
+    });
+  }, [startNextMove]);
+
+  // Drag state: either orbiting the whole cube OR swiping a specific sticker to twist a slice
+  const dragRef = useRef<{
+    mode: 'orbit' | 'sticker';
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startViewX: number;
+    startViewY: number;
+    cubie?: Cubie;
+    faceKey?: FaceKey;
+    triggered?: boolean;
+  } | null>(null);
+
+  const captureOnStage = (pointerId: number) => {
+    try {
+      stageRef.current?.setPointerCapture(pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported or already released
+    }
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    captureOnStage(e.pointerId);
+    setSmoothView(false);
+    dragRef.current = {
+      mode: 'orbit',
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startViewX: viewRef.current.x,
+      startViewY: viewRef.current.y,
+    };
+  };
+
+  const handleStickerPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    cubie: Cubie,
+    faceKey: FaceKey
+  ) => {
+    e.stopPropagation();
+    captureOnStage(e.pointerId);
+    setSmoothView(false);
+    setActiveSkill(cubie.stickers[faceKey] ?? activeSkill);
+    dragRef.current = {
+      mode: 'sticker',
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startViewX: viewRef.current.x,
+      startViewY: viewRef.current.y,
+      cubie,
+      faceKey,
+      triggered: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+
+    if (d.mode === 'orbit') {
+      setView({
+        x: Math.max(-85, Math.min(85, d.startViewX - dy * 0.48)),
+        y: d.startViewY + dx * 0.55,
+      });
+      return;
+    }
+
+    // Sticker swipe -> lower threshold on touch so quick mobile flicks always register
+    const threshold = e.pointerType === 'touch' ? 12 : 18;
+    if (d.mode === 'sticker' && !d.triggered && Math.hypot(dx, dy) >= threshold) {
+      d.triggered = true;
+      const cubie = d.cubie!;
+      const localFace = FACE_BY_KEY[d.faceKey!];
+      const worldNormal = mulMat3Vec(cubie.rot, localFace.normal);
+
+      // The two world basis vectors lying tangent to this face
+      const tangents: Vec3[] = [];
+      if (worldNormal[0] === 0) tangents.push([1, 0, 0]);
+      if (worldNormal[1] === 0) tangents.push([0, 1, 0]);
+      if (worldNormal[2] === 0) tangents.push([0, 0, 1]);
+
+      // Pick whichever tangent aligns best with the 2D screen drag vector
+      let bestTangent = tangents[0];
+      let bestDot = -Infinity;
+      let bestSign: Dir = 1;
+
+      for (const t of tangents) {
+        const [sx, sy] = projectToScreen(t, viewRef.current.x, viewRef.current.y);
+        const len = Math.hypot(sx, sy) || 1;
+        const dot = (dx * sx + dy * sy) / len;
+        if (Math.abs(dot) > bestDot) {
+          bestDot = Math.abs(dot);
+          bestTangent = t;
+          bestSign = dot >= 0 ? 1 : -1;
+        }
+      }
+
+      const moveVec: Vec3 = [
+        bestTangent[0] * bestSign,
+        bestTangent[1] * bestSign,
+        bestTangent[2] * bestSign,
+      ];
+
+      // Right-hand CSS rotation axis & direction = cross(worldNormal, moveVec)
+      const rotVec = cross(worldNormal, moveVec);
+      let axis: Axis = 'y';
+      let dir: Dir = 1;
+      if (rotVec[0] !== 0) {
+        axis = 'x';
+        dir = rotVec[0] > 0 ? 1 : -1;
+      } else if (rotVec[1] !== 0) {
+        axis = 'y';
+        dir = rotVec[1] > 0 ? 1 : -1;
+      } else {
+        axis = 'z';
+        dir = rotVec[2] > 0 ? 1 : -1;
+      }
+
+      const axisIdx = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
+      const layer = cubie.pos[axisIdx] as -1 | 0 | 1;
+
+      setHasScrambled(true);
+      enqueueMoves([{ axis, layer, dir, durationMs: 240 }], true);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId === e.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
+  const handleShuffle = () => {
+    if (moveQueueRef.current.length > 0 || activeMoveRef.current) return;
+    const axes: Axis[] = ['x', 'y', 'z'];
+    const layers: Array<-1 | 0 | 1> = [-1, 0, 1];
+    const dirs: Dir[] = [1, -1];
+    const moves: Move[] = [];
+    let lastAxis: Axis | null = null;
+
+    for (let i = 0; i < 10; i++) {
+      const candidates = axes.filter((a) => a !== lastAxis);
+      const axis = candidates[Math.floor(Math.random() * candidates.length)];
+      const layer = layers[Math.floor(Math.random() * layers.length)];
+      const dir = dirs[Math.floor(Math.random() * dirs.length)];
+      moves.push({ axis, layer, dir, durationMs: 135 });
+      lastAxis = axis;
+    }
+
+    setHasScrambled(true);
+    enqueueMoves(moves, true);
+  };
+
+  const handleSolve = () => {
+    if (moveQueueRef.current.length > 0 || activeMoveRef.current) return;
+    if (historyRef.current.length === 0) {
+      setSmoothView(true);
+      setView({ x: -24, y: -32 });
+      return;
+    }
+    // Reverse recorded moves quickly; if history grew huge, animate last 12 or snap cleanly
+    if (historyRef.current.length <= 24) {
+      const reverseMoves: Move[] = [...historyRef.current]
+        .reverse()
+        .map((m) => ({
+          axis: m.axis,
+          layer: m.layer,
+          dir: (m.dir * -1) as Dir,
+          durationMs: 115,
+        }));
+      historyRef.current = [];
+      enqueueMoves(reverseMoves, false);
+    } else {
+      historyRef.current = [];
+      setCubies(createSolvedCubies());
+      setMoveCount(0);
+    }
+  };
+
+  const activeAxisIdx: 0 | 1 | 2 | null = activeMove
+    ? activeMove.axis === 'x'
+      ? 0
+      : activeMove.axis === 'y'
+      ? 1
+      : 2
+    : null;
+
+  const isCubieInActiveLayer = (c: Cubie) =>
+    activeMove !== null && activeAxisIdx !== null && c.pos[activeAxisIdx] === activeMove.layer;
+
+  const renderCubie = (cubie: Cubie) => {
+    const tx = cubie.pos[0] * step;
+    const ty = cubie.pos[1] * step;
+    const tz = cubie.pos[2] * step;
+    const transform = `translate3d(${tx}px, ${ty}px, ${tz}px) ${mat3ToCssMatrix3d(cubie.rot)}`;
+
+    return (
+      <div
+        key={cubie.id}
+        style={{
+          width: cubieSize,
+          height: cubieSize,
+          marginLeft: -half,
+          marginTop: -half,
+          transform,
+          transformStyle: 'preserve-3d',
+        }}
+        className="absolute top-1/2 left-1/2"
+      >
+        {ALL_FACE_KEYS.map((faceKey) => {
+          const stickerKey = cubie.stickers[faceKey];
+          const faceSpec = FACE_BY_KEY[faceKey];
+          const stickerSpec = stickerKey ? FACE_BY_KEY[stickerKey] : null;
+
+          return (
+            <div
+              key={faceKey}
+              onPointerDown={
+                stickerSpec ? (e) => handleStickerPointerDown(e, cubie, faceKey) : undefined
+              }
+              style={{
+                width: cubieSize,
+                height: cubieSize,
+                transform: faceSpec.faceTransform(half),
+                backfaceVisibility: 'hidden',
+                touchAction: 'none',
+              }}
+              className={`absolute inset-0 rounded-[9px] flex items-center justify-center select-none ${
+                stickerSpec
+                  ? `${stickerSpec.bg} border ${stickerSpec.border} shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),inset_0_-2px_4px_rgba(0,0,0,0.22)] cursor-grab active:cursor-grabbing`
+                  : 'bg-zinc-900 dark:bg-zinc-950 border border-zinc-800/80'
+              }`}
+            >
+              {stickerSpec && (
+                <TechIcon
+                  name={stickerSpec.skill}
+                  className={`text-xl sm:text-2xl pointer-events-none drop-shadow-xs ${stickerSpec.iconColor}`}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const turnRotateTarget = activeMove
+    ? activeMove.axis === 'x'
+      ? { rotateX: activeMove.dir * 90 }
+      : activeMove.axis === 'y'
+      ? { rotateY: activeMove.dir * 90 }
+      : { rotateZ: activeMove.dir * 90 }
+    : {};
+
+  return (
+    <div className="w-full space-y-2">
+      {/* Open 3D Interactive Stage (no outer card or boxed background) */}
+      <div
+        ref={stageRef}
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{ perspective: '950px', touchAction: 'none' }}
+        className="relative h-[265px] sm:h-[300px] w-full flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+      >
+        {/* Subtle ambient violet glow behind the floating cube */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute w-52 h-52 rounded-full bg-violet-600/20 blur-3xl"
+        />
+
+        {/* Camera / World Transform */}
+        <div
+          style={{
+            transformStyle: 'preserve-3d',
+            transform: `rotateX(${view.x}deg) rotateY(${view.y}deg)`,
+            transition: smoothView ? 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+          }}
+          className="relative w-0 h-0 will-change-transform"
+        >
+          {/* Static cubies */}
+          {cubies.filter((c) => !isCubieInActiveLayer(c)).map(renderCubie)}
+
+          {/* Active turning slice pivot */}
+          {activeMove && (
+            <motion.div
+              key={activeMove.key}
+              initial={{ rotateX: 0, rotateY: 0, rotateZ: 0 }}
+              animate={turnRotateTarget}
+              transition={{
+                duration: (activeMove.durationMs ?? 240) / 1000,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              onAnimationComplete={handleTurnComplete}
+              style={{ transformStyle: 'preserve-3d' }}
+              className="absolute inset-0"
+            >
+              {cubies.filter(isCubieInActiveLayer).map(renderCubie)}
+            </motion.div>
+          )}
+        </div>
+      </div>
+
+      {/* Minimal icon-only floating controls */}
+      <div className="flex items-center justify-center gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={handleShuffle}
+          aria-label="Mezclar cubo"
+          title="Mezclar"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border border-zinc-300/60 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+        >
+          <FiShuffle className="text-sm" />
+        </button>
+
+        <button
+          type="button"
+          onClick={handleSolve}
+          disabled={moveCount === 0 && historyRef.current.length === 0}
+          aria-label="Resolver cubo"
+          title="Resolver"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border border-zinc-300/60 dark:border-zinc-800/80 disabled:opacity-40 disabled:hover:bg-zinc-200/70 dark:disabled:hover:bg-zinc-900/70 disabled:hover:text-zinc-700 dark:disabled:hover:text-zinc-300 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer disabled:cursor-default"
+        >
+          <FiRotateCcw className="text-sm" />
+        </button>
+
+        <AnimatePresence>
+          {hasScrambled && solved && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              aria-label="Cubo resuelto"
+              title="Resuelto"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+            >
+              <FiCheck className="text-sm" />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+};
+
+export default TechRubiksCube;
