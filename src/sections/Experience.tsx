@@ -1,78 +1,155 @@
-import React from 'react';
-import { motion, type Variants } from 'framer-motion';
+import React, { useRef } from 'react';
+import { motion, useScroll, useTransform } from 'framer-motion';
+import { SpotlightCard } from '../components/KineticUI';
 import { experiences } from '../data/experience';
 
 const Experience: React.FC = () => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ['start 75%', 'end 60%'],
+  });
 
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.2
-      }
-    }
-  };
-
-  const itemVariants: Variants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.8,
-        ease: [0.22, 1, 0.36, 1]
-      }
-    }
-  };
+  const lineScaleY = useTransform(scrollYProgress, [0, 1], [0, 1]);
 
   return (
-    <section id="experience" className="py-16 md:py-32 bg-zinc-900 dark:bg-zinc-900/50 rounded-2xl md:rounded-[3rem] px-4 sm:px-8 md:px-20 text-white overflow-hidden relative max-w-6xl mx-auto">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.8 }}
-        whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 1.5, ease: "easeOut" }}
-        className="absolute top-0 right-0 w-96 h-96 bg-violet-600/20 blur-[120px] rounded-full pointer-events-none"
-      ></motion.div>
-
-      <div className="relative z-10 max-w-4xl mx-auto space-y-12 md:space-y-20">
+    <section id="experience" className="py-20 md:py-32 px-4 sm:px-6 relative">
+      <div className="max-w-5xl mx-auto space-y-14">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.8 }}
-          className="space-y-3 sm:space-y-4"
+          initial={{ opacity: 0, y: 20, rotateX: 20 }}
+          whileInView={{ opacity: 1, y: 0, rotateX: 0 }}
+          viewport={{ once: false, amount: 0.2 }}
+          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          style={{ transformPerspective: 900 }}
+          className="text-center space-y-4"
         >
-          <h2 className="text-violet-400 font-mono text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-center">Trayectoria</h2>
-          <h3 className="text-3xl sm:text-4xl md:text-6xl font-black text-center">Donde he trabajado.</h3>
+          <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
+            02 // Trayectoria
+          </span>
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight">
+            Donde he{' '}
+            <span className="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">
+              construido.
+            </span>
+          </h2>
         </motion.div>
 
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.1 }}
-          className="space-y-6 sm:space-y-12"
+        <div
+          ref={containerRef}
+          className="relative pl-8 sm:pl-12"
+          style={{ perspective: '1200px' }}
         >
-          {experiences.map((exp, i) => (
-            <motion.div
-              key={i}
-              variants={itemVariants}
-              className={`group relative flex flex-col md:flex-row md:items-center gap-4 sm:gap-6 md:gap-12 p-5 sm:p-8 rounded-2xl sm:rounded-3xl will-change-transform ${exp.current ? 'bg-violet-500/10 border-violet-500/20 hover:border-violet-500/30 hover:bg-violet-500/20' : 'hover:bg-white/5 border border-transparent hover:border-white/10'}`}
-            >
-              <span className="text-zinc-500 font-mono font-bold text-xs sm:text-sm md:text-base whitespace-nowrap">{exp.period}</span>
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <h4 className="text-xl sm:text-2xl font-bold">{exp.role}</h4>
-                  {exp.current && <span className="px-2 py-0.5 bg-violet-500 text-[10px] font-black uppercase rounded text-white tracking-widest">Activo</span>}
-                </div>
-                <h5 className="text-violet-400 font-bold text-base sm:text-lg">{exp.company}</h5>
-                <p className="text-zinc-400 max-w-xl text-sm sm:text-base leading-relaxed">{exp.desc}</p>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
+          {/* Background track line */}
+          <div
+            aria-hidden="true"
+            className="absolute left-2.5 sm:left-4 top-2 bottom-2 w-[2px] bg-zinc-200 dark:bg-zinc-800 rounded-full"
+          />
+
+          {/* Scroll-drawn active progress line */}
+          <motion.div
+            aria-hidden="true"
+            style={{ scaleY: lineScaleY }}
+            className="absolute left-2.5 sm:left-4 top-2 bottom-2 w-[2px] origin-top bg-gradient-to-b from-violet-500 via-violet-400 to-fuchsia-500 rounded-full"
+          />
+
+          <div className="space-y-8" style={{ transformStyle: 'preserve-3d' }}>
+            {experiences.map((exp, i) => (
+              <motion.div
+                key={`${exp.company}-${exp.period}`}
+                initial={{
+                  opacity: 0,
+                  y: 42,
+                  rotateX: 28,
+                  rotateY: i % 2 === 0 ? -10 : 10,
+                  scale: 0.94,
+                }}
+                whileInView={{
+                  opacity: 1,
+                  y: 0,
+                  rotateX: 0,
+                  rotateY: 0,
+                  scale: 1,
+                }}
+                viewport={{ once: false, amount: 0.2 }}
+                transition={{
+                  duration: 0.75,
+                  delay: i * 0.08,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                style={{ transformPerspective: 1100, transformStyle: 'preserve-3d' }}
+                className="relative"
+              >
+                {/* 3D flip-in timeline node */}
+                <motion.span
+                  initial={{ scale: 0, rotateY: -180 }}
+                  whileInView={{ scale: 1, rotateY: 0 }}
+                  viewport={{ once: false, amount: 0.3 }}
+                  transition={{
+                    type: 'spring',
+                    stiffness: 260,
+                    damping: 18,
+                    delay: i * 0.08,
+                  }}
+                  style={{ transformPerspective: 500 }}
+                  className={`absolute -left-[27px] sm:-left-[37px] top-8 flex h-4 w-4 items-center justify-center rounded-full border-2 ${
+                    exp.current
+                      ? 'border-violet-400 bg-violet-600 shadow-[0_0_16px_rgba(124,58,237,0.75)]'
+                      : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950'
+                  }`}
+                >
+                  {exp.current && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-60" />
+                  )}
+                </motion.span>
+
+                {/* Interactive 3D tilt + spotlight card with layered Z-depth content */}
+                <SpotlightCard
+                  tilt
+                  spotlightColor="rgba(124, 58, 237, 0.18)"
+                  className={`rounded-3xl border p-6 sm:p-8 transition-colors shadow-lg shadow-zinc-900/5 dark:shadow-black/30 ${
+                    exp.current
+                      ? 'bg-white dark:bg-zinc-900 border-violet-600/40 shadow-violet-600/10'
+                      : 'bg-white/85 dark:bg-zinc-900/75 border-zinc-200 dark:border-zinc-800 hover:border-violet-600/40'
+                  }`}
+                >
+                  <div style={{ transformStyle: 'preserve-3d' }}>
+                    <div
+                      style={{ transform: 'translateZ(26px)' }}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-3">
+                        <h3 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">
+                          {exp.role}
+                        </h3>
+                        {exp.current && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-violet-600/15 border border-violet-600/30 text-[10px] font-mono font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                            Actual
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 tabular-nums">
+                        {exp.period}
+                      </span>
+                    </div>
+
+                    <p
+                      style={{ transform: 'translateZ(20px)' }}
+                      className="text-violet-600 dark:text-violet-400 font-semibold text-base mb-2"
+                    >
+                      {exp.company}
+                    </p>
+                    <p
+                      style={{ transform: 'translateZ(12px)' }}
+                      className="text-zinc-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed max-w-2xl"
+                    >
+                      {exp.desc}
+                    </p>
+                  </div>
+                </SpotlightCard>
+              </motion.div>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );
