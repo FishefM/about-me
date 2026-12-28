@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiShuffle, FiRotateCcw, FiCheck } from 'react-icons/fi';
+import { TbRotate3D } from 'react-icons/tb';
 import TechIcon from './TechIcon';
 import { technicalSkills } from '../data/skills';
 
@@ -299,7 +300,11 @@ const TechRubiksCube: React.FC = () => {
   const [moveCount, setMoveCount] = useState(0);
   const [hasScrambled, setHasScrambled] = useState(false);
   const [activeSkill, setActiveSkill] = useState<FaceKey>('front');
+  const [isTouchViewport, setIsTouchViewport] = useState(false);
+  const [mobileInteractive, setMobileInteractive] = useState(false);
+  const [isSolving, setIsSolving] = useState(false);
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const moveQueueRef = useRef<Move[]>([]);
   const historyRef = useRef<Move[]>([]);
   const activeMoveRef = useRef<(Move & { key: number }) | null>(null);
@@ -308,18 +313,37 @@ const TechRubiksCube: React.FC = () => {
   viewRef.current = view;
   const stageRef = useRef<HTMLDivElement>(null);
 
-  // Responsive cubie size (compact on narrow phones, generous on desktop)
-  const [cubieSize, setCubieSize] = useState(54);
+  // 2x supersampled CSS-3D dimensions (downscaled via scale3d(0.5, 0.5, 0.5))
+  // so browsers rasterize every sticker & SVG icon at double resolution for crisp 3D edges
+  const [cubieSize, setCubieSize] = useState(112);
   useEffect(() => {
-    const updateSize = () => {
-      setCubieSize(window.innerWidth < 480 ? 46 : 56);
+    const coarseQuery = window.matchMedia('(pointer: coarse)');
+    const updateDevice = () => {
+      setCubieSize(window.innerWidth < 480 ? 92 : 112);
+      setIsTouchViewport(coarseQuery.matches || window.innerWidth < 768);
     };
-    updateSize();
-    window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    updateDevice();
+    window.addEventListener('resize', updateDevice);
+    coarseQuery.addEventListener?.('change', updateDevice);
+    return () => {
+      window.removeEventListener('resize', updateDevice);
+      coarseQuery.removeEventListener?.('change', updateDevice);
+    };
   }, []);
 
-  const gap = 3;
+  // Auto-release mobile 3D lock if user taps outside the cube area
+  useEffect(() => {
+    if (!mobileInteractive) return;
+    const onOutsidePointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setMobileInteractive(false);
+      }
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown);
+  }, [mobileInteractive]);
+
+  const gap = 2;
   const step = cubieSize + gap;
   const half = cubieSize / 2;
 
@@ -383,6 +407,8 @@ const TechRubiksCube: React.FC = () => {
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // On touch devices, only orbit the 3D camera when camera mode is explicitly enabled
+    if (e.pointerType !== 'mouse' && !mobileInteractive) return;
     captureOnStage(e.pointerId);
     setSmoothView(false);
     dragRef.current = {
@@ -400,6 +426,7 @@ const TechRubiksCube: React.FC = () => {
     cubie: Cubie,
     faceKey: FaceKey
   ) => {
+    // Touching/dragging a sticker ALWAYS twists that slice (regardless of mobile 3D camera toggle)
     e.stopPropagation();
     captureOnStage(e.pointerId);
     setSmoothView(false);
@@ -500,17 +527,21 @@ const TechRubiksCube: React.FC = () => {
   const handleShuffle = () => {
     if (moveQueueRef.current.length > 0 || activeMoveRef.current) return;
     const axes: Axis[] = ['x', 'y', 'z'];
-    const layers: Array<-1 | 0 | 1> = [-1, 0, 1];
+    const outerLayers: Array<-1 | 1> = [-1, 1];
     const dirs: Dir[] = [1, -1];
     const moves: Move[] = [];
     let lastAxis: Axis | null = null;
 
-    for (let i = 0; i < 10; i++) {
+    // 24 rapid speed-cube moves (heavily favoring outer faces so all 6 faces genuinely scramble)
+    for (let i = 0; i < 24; i++) {
       const candidates = axes.filter((a) => a !== lastAxis);
       const axis = candidates[Math.floor(Math.random() * candidates.length)];
-      const layer = layers[Math.floor(Math.random() * layers.length)];
+      const layer: -1 | 0 | 1 =
+        Math.random() < 0.85
+          ? outerLayers[Math.floor(Math.random() * outerLayers.length)]
+          : 0;
       const dir = dirs[Math.floor(Math.random() * dirs.length)];
-      moves.push({ axis, layer, dir, durationMs: 135 });
+      moves.push({ axis, layer, dir, durationMs: 70 });
       lastAxis = axis;
     }
 
@@ -518,29 +549,35 @@ const TechRubiksCube: React.FC = () => {
     enqueueMoves(moves, true);
   };
 
-  const handleSolve = () => {
-    if (moveQueueRef.current.length > 0 || activeMoveRef.current) return;
-    if (historyRef.current.length === 0) {
+  const handleSolve = async () => {
+    if (isSolving || moveQueueRef.current.length > 0 || activeMoveRef.current) return;
+    if (solved) {
       setSmoothView(true);
       setView({ x: -24, y: -32 });
       return;
     }
-    // Reverse recorded moves quickly; if history grew huge, animate last 12 or snap cleanly
-    if (historyRef.current.length <= 24) {
-      const reverseMoves: Move[] = [...historyRef.current]
-        .reverse()
-        .map((m) => ({
-          axis: m.axis,
-          layer: m.layer,
-          dir: (m.dir * -1) as Dir,
-          durationMs: 115,
-        }));
+
+    setIsSolving(true);
+    try {
+      // Lazy-load the pure-TS Thistlethwaite solver only when clicked
+      const { solveCubeThistlethwaite } = await import('../utils/thistlethwaite');
+      // Yield a frame so the button spin feedback paints smoothly on first table init
+      await new Promise((r) => requestAnimationFrame(r));
+
+      const solution = solveCubeThistlethwaite(cubies);
       historyRef.current = [];
-      enqueueMoves(reverseMoves, false);
-    } else {
-      historyRef.current = [];
-      setCubies(createSolvedCubies());
-      setMoveCount(0);
+
+      if (solution && solution.length > 0) {
+        enqueueMoves(
+          solution.map((m) => ({ ...m, durationMs: 75 })),
+          false
+        );
+      } else {
+        setCubies(createSolvedCubies());
+        setMoveCount(0);
+      }
+    } finally {
+      setIsSolving(false);
     }
   };
 
@@ -554,6 +591,8 @@ const TechRubiksCube: React.FC = () => {
 
   const isCubieInActiveLayer = (c: Cubie) =>
     activeMove !== null && activeAxisIdx !== null && c.pos[activeAxisIdx] === activeMove.layer;
+
+  const allowTouchCapture = !isTouchViewport || mobileInteractive;
 
   const renderCubie = (cubie: Cubie) => {
     const tx = cubie.pos[0] * step;
@@ -591,18 +630,27 @@ const TechRubiksCube: React.FC = () => {
                 transform: faceSpec.faceTransform(half),
                 backfaceVisibility: 'hidden',
                 touchAction: 'none',
+                // Triggers GPU edge anti-aliasing on CSS 3D transformed faces
+                outline: '1px solid transparent',
               }}
-              className={`absolute inset-0 rounded-[9px] flex items-center justify-center select-none ${
-                stickerSpec
-                  ? `${stickerSpec.bg} border ${stickerSpec.border} shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),inset_0_-2px_4px_rgba(0,0,0,0.22)] cursor-grab active:cursor-grabbing`
-                  : 'bg-zinc-900 dark:bg-zinc-950 border border-zinc-800/80'
+              className={`absolute inset-0 rounded-[12px] bg-[#141418] p-[7px] flex items-center justify-center select-none ${
+                stickerSpec ? 'cursor-grab active:cursor-grabbing' : ''
               }`}
             >
               {stickerSpec && (
-                <TechIcon
-                  name={stickerSpec.skill}
-                  className={`text-xl sm:text-2xl pointer-events-none drop-shadow-xs ${stickerSpec.iconColor}`}
-                />
+                <>
+                  {/* Invisible hit-area expander bridging the 2px seam between cubies */}
+                  <span aria-hidden="true" className="absolute -inset-[4px]" />
+                  {/* Inset glossy sticker inside matte dark cubie bezel for silky anti-aliased edges */}
+                  <div
+                    className={`relative z-10 w-full h-full rounded-[14px] flex items-center justify-center ${stickerSpec.bg} border-2 ${stickerSpec.border} shadow-[inset_0_2px_3px_rgba(255,255,255,0.35),inset_0_-4px_8px_rgba(0,0,0,0.28)]`}
+                  >
+                    <TechIcon
+                      name={stickerSpec.skill}
+                      className={`text-[40px] sm:text-[46px] pointer-events-none drop-shadow-xs ${stickerSpec.iconColor}`}
+                    />
+                  </div>
+                </>
               )}
             </div>
           );
@@ -620,28 +668,32 @@ const TechRubiksCube: React.FC = () => {
     : {};
 
   return (
-    <div className="w-full space-y-2">
-      {/* Open 3D Interactive Stage (no outer card or boxed background) */}
+    <div ref={rootRef} className="w-full space-y-2">
+      {/* Open 3D Interactive Stage (scroll-safe on mobile until 3D toggle is enabled) */}
       <div
         ref={stageRef}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        style={{ perspective: '950px', touchAction: 'none' }}
-        className="relative h-[265px] sm:h-[300px] w-full flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+        style={{ perspective: '950px', touchAction: allowTouchCapture ? 'none' : 'pan-y' }}
+        className={`relative h-[265px] sm:h-[300px] w-full flex items-center justify-center select-none ${
+          allowTouchCapture ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
       >
         {/* Subtle ambient violet glow behind the floating cube */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute w-52 h-52 rounded-full bg-violet-600/20 blur-3xl"
+          className={`pointer-events-none absolute w-52 h-52 rounded-full blur-3xl transition-colors duration-300 ${
+            mobileInteractive ? 'bg-violet-500/35' : 'bg-violet-600/20'
+          }`}
         />
 
-        {/* Camera / World Transform */}
+        {/* Camera / World Transform (scale3d(0.5) downscales 2x supersampled cubies cleanly) */}
         <div
           style={{
             transformStyle: 'preserve-3d',
-            transform: `rotateX(${view.x}deg) rotateY(${view.y}deg)`,
+            transform: `scale3d(0.5, 0.5, 0.5) rotateX(${view.x}deg) rotateY(${view.y}deg)`,
             transition: smoothView ? 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
           }}
           className="relative w-0 h-0 will-change-transform"
@@ -671,6 +723,23 @@ const TechRubiksCube: React.FC = () => {
 
       {/* Minimal icon-only floating controls */}
       <div className="flex items-center justify-center gap-2.5 pt-1">
+        {isTouchViewport && (
+          <button
+            type="button"
+            onClick={() => setMobileInteractive((v) => !v)}
+            aria-label={mobileInteractive ? 'Desactivar giro 3D de cámara' : 'Activar giro 3D de cámara'}
+            aria-pressed={mobileInteractive}
+            title={mobileInteractive ? 'Desactivar cámara 3D' : 'Girar cámara 3D'}
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-all cursor-pointer ${
+              mobileInteractive
+                ? 'bg-violet-600 text-white border-violet-500 shadow-lg shadow-violet-600/35 ring-2 ring-violet-400/40'
+                : 'bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border-zinc-300/60 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300'
+            }`}
+          >
+            <TbRotate3D className="text-base" />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={handleShuffle}
@@ -684,12 +753,12 @@ const TechRubiksCube: React.FC = () => {
         <button
           type="button"
           onClick={handleSolve}
-          disabled={moveCount === 0 && historyRef.current.length === 0}
-          aria-label="Resolver cubo"
-          title="Resolver"
+          disabled={isSolving || (solved && moveCount === 0)}
+          aria-label="Resolver cubo con algoritmo Thistlethwaite"
+          title="Resolver (Thistlethwaite)"
           className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border border-zinc-300/60 dark:border-zinc-800/80 disabled:opacity-40 disabled:hover:bg-zinc-200/70 dark:disabled:hover:bg-zinc-900/70 disabled:hover:text-zinc-700 dark:disabled:hover:text-zinc-300 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer disabled:cursor-default"
         >
-          <FiRotateCcw className="text-sm" />
+          <FiRotateCcw className={`text-sm ${isSolving ? 'animate-spin' : ''}`} />
         </button>
 
         <AnimatePresence>

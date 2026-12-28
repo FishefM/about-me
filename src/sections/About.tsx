@@ -40,7 +40,7 @@ const About: React.FC = () => (
           className="space-y-4"
         >
           <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
-            01 // Sobre mí
+            01 Sobre mí
           </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight leading-[1.1]">
             Código sólido con{' '}

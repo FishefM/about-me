@@ -23,7 +23,7 @@ export interface ProjectItem {
 export const projects: ProjectItem[] = [
   {
     id: 'kallyfit',
-    title: 'Kallyfit - Workout & Routine Tracker',
+    title: 'Kallyfit — Workout Tracker',
     category: 'Móvil',
     desc: 'Aplicación móvil de calistenia y entrenamiento físico con seguimiento de rutinas en tiempo real, bloques AMRAP y arquitectura local-first.',
     longDesc: 'Desarrollo integral de una aplicación móvil para entrenamientos de calistenia y acondicionamiento físico. Integra un motor de efectos sonoros y hápticos para intervalos, sistema de sincronización local-first, constructor interactivo de rutinas y animaciones biomecánicas de ejercicios.',
@@ -50,7 +50,7 @@ export const projects: ProjectItem[] = [
   },
   {
     id: 'landing-startup',
-    title: 'Landing Page para Startup',
+    title: 'Landing para Startup',
     category: 'Frontend',
     desc: 'Plataforma de visualización de productos comerciales con animaciones interactivas y diseño responsivo.',
     longDesc: 'Diseño e implementación de una landing page comercial con enfoque en alta conversión y experiencia de usuario fluida. Incluye animaciones reactivas, sistema de temas oscuro/claro y optimización de velocidad de carga.',
@@ -76,7 +76,7 @@ export const projects: ProjectItem[] = [
   },
   {
     id: 'cctv-dashboard',
-    title: 'Dashboard de visualización de cámaras de seguridad',
+    title: 'Dashboard de Cámaras CCTV',
     category: 'Multimedia',
     desc: 'Interfaz de usuario para visualización de múltiples cámaras de seguridad con integración en dispositivos móviles.',
     longDesc: 'Sistema distribuido para monitorización de señales de video en tiempo real. Diseñado para ofrecer baja latencia y panel de control centralizado para supervisores de seguridad.',
@@ -101,7 +101,7 @@ export const projects: ProjectItem[] = [
   },
   {
     id: 'plantitas-esp32',
-    title: 'Plantitas - ESP32 IoT',
+    title: 'Plantitas — ESP32 IoT',
     category: 'IoT',
     desc: 'Sistema de monitoreo de plantas con sensores de humedad, temperatura y luminosidad; con alertas en tiempo real a través de una aplicación móvil mediante un módulo ESP32.',
     longDesc: 'Solución integral de Internet de las Cosas (IoT) combinando hardware embebido y software móvil. Monitorea variables agrícolas críticas y notifica anomalías automáticamente al usuario.',
@@ -126,7 +126,7 @@ export const projects: ProjectItem[] = [
   },
   {
     id: 'dev-notes-vault',
-    title: 'Sistema de Gestión de Notas Técnicas',
+    title: 'Bóveda de Notas Técnicas',
     category: 'Frontend',
     desc: 'Bóveda de conocimiento personal con renderizado de Markdown, diagramas Mermaid interactivos y soporte de búsqueda difusa.',
     longDesc: 'Módulo de documentación técnica desarrollado como extensión del portafolio. Permite explorar notas de arquitectura, comandos y guías con renderizado avanzado de código y gráficos vectoriales.',

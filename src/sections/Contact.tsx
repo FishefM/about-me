@@ -33,7 +33,7 @@ const Contact: React.FC = () => {
       <div className="relative z-10 max-w-4xl mx-auto space-y-8 sm:space-y-10 pointer-events-none">
         <div className="flex flex-col items-center gap-4">
           <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
-            04 // Contacto
+            04 Contacto
           </span>
           <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/85 dark:bg-zinc-900/85 border border-zinc-200 dark:border-zinc-800 backdrop-blur-md text-xs sm:text-sm font-mono text-zinc-700 dark:text-zinc-300 shadow-sm">
             <span className="relative flex h-2 w-2">

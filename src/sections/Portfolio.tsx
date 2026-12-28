@@ -28,46 +28,31 @@ const renderProjectVisual = (img: ProjectItem['image'], title: string) => {
   return null;
 };
 
+interface BentoRowsState {
+  rows: [string[], string[]];
+  expandedId: string;
+}
+
+const initialBentoState = (): BentoRowsState => ({
+  rows: [
+    projects.slice(0, 2).map((p) => p.id),
+    projects.slice(2, 5).map((p) => p.id),
+  ],
+  expandedId: projects[0]?.id ?? '',
+});
+
 const Portfolio: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [bento, setBento] = useState<BentoRowsState>(initialBentoState);
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
-  const lastSwapRef = useRef<number>(0);
-  const swapAnchorRef = useRef<{ x: number; y: number } | null>(null);
-  const pointerPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hoverTimerRef = useRef<number | null>(null);
+  const lockUntilRef = useRef<number>(0);
 
-  useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
-    };
+  const projectById = useMemo(() => {
+    const map = new Map<string, ProjectItem>();
+    for (const p of projects) map.set(p.id, p);
+    return map;
   }, []);
-
-  const scheduleExpand = (id: string, x: number, y: number) => {
-    if (selectedCategory !== 'Todos') return;
-    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
-
-    // Ignore layout-induced events while animating or until the user actually moves the mouse
-    if (Date.now() - lastSwapRef.current < 420) return;
-    const anchor = swapAnchorRef.current;
-    if (anchor && Math.hypot(x - anchor.x, y - anchor.y) < 12) return;
-
-    hoverTimerRef.current = window.setTimeout(() => {
-      setHoveredId((current) => {
-        if (current === id) return current;
-        lastSwapRef.current = Date.now();
-        swapAnchorRef.current = { x: pointerPosRef.current.x, y: pointerPosRef.current.y };
-        return id;
-      });
-    }, 90);
-  };
-
-  const cancelPendingExpand = () => {
-    if (hoverTimerRef.current !== null) {
-      window.clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-  };
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(projects.map((p) => p.category)));
@@ -79,11 +64,66 @@ const Portfolio: React.FC = () => {
     return projects.filter((p) => p.category === selectedCategory);
   }, [selectedCategory]);
 
-  // By default Kallyfit (first project) spans 2 of 3 columns; hovering another shifts the 2-column span to it
-  const expandedId =
-    selectedCategory === 'Todos'
-      ? hoveredId ?? filtered[0]?.id ?? null
-      : null;
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
+
+  const cancelHoverTimer = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  // Expand a card strictly within its own row while preserving exact 3-column proportions (2+1 and 1+1+1).
+  // Only an outer-edge non-selected neighbor shifts rows, and a hover-intent delay + animation lock prevents erratic mid-flight swaps.
+  const handleSelectBentoCard = (id: string) => {
+    cancelHoverTimer();
+    const now = Date.now();
+    if (now < lockUntilRef.current) return;
+
+    hoverTimerRef.current = window.setTimeout(() => {
+      if (Date.now() < lockUntilRef.current) return;
+
+      setBento((prev) => {
+        if (prev.expandedId === id) return prev;
+        const [row0, row1] = prev.rows;
+        const inRow0 = row0.indexOf(id);
+        const inRow1 = row1.indexOf(id);
+        if (inRow0 === -1 && inRow1 === -1) return prev;
+
+        const targetRowIdx = inRow0 !== -1 ? 0 : 1;
+        const otherRowIdx = targetRowIdx === 0 ? 1 : 0;
+        const targetRow = [...prev.rows[targetRowIdx]];
+        const otherRow = [...prev.rows[otherRowIdx]];
+        const idx = targetRow.indexOf(id);
+
+        lockUntilRef.current = Date.now() + 480;
+
+        // Already a 2-card row: smoothly flip 2:1 <-> 1:2 in place
+        if (targetRow.length === 2) {
+          return { rows: prev.rows, expandedId: id };
+        }
+
+        // 3-card row: shrink previously expanded card in otherRow to open col 2, keeping col 1 and col 3 cards 100% static!
+        // - idx 0 (col 1): displace middle (idx 1) -> [hovered(2), right(1)]  (right stays static at col 3; middle slides vertically in col 2)
+        // - idx 2 (col 3): displace middle (idx 1) -> [left(1), hovered(2)]   (left stays static at col 1; middle slides vertically in col 2)
+        // - idx 1 (col 2): displace left   (idx 0) -> [hovered(2), right(1)]  (right stays static at col 3; left moves into col 2 of otherRow)
+        const displaceIdx = idx === 1 ? 0 : 1;
+        const [displacedId] = targetRow.splice(displaceIdx, 1);
+
+        // Always insert displaced card into col 2 (index 1) of otherRow so otherRow's col 1 and col 3 cards NEVER move!
+        otherRow.splice(1, 0, displacedId);
+
+        const nextRows: [string[], string[]] =
+          targetRowIdx === 0 ? [targetRow, otherRow] : [otherRow, targetRow];
+
+        return { rows: nextRows, expandedId: id };
+      });
+    }, 150);
+  };
 
   useEffect(() => {
     if (!activeProject) return;
@@ -93,6 +133,50 @@ const Portfolio: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeProject]);
+
+  const renderCardContent = (project: ProjectItem) => (
+    <div className="p-6 sm:p-7 flex flex-col justify-between h-full gap-4">
+      <div className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+                {project.category}
+              </span>
+              <span className="font-mono text-[11px] text-zinc-400">
+                {project.year}
+              </span>
+            </div>
+
+            <h3 className="text-xl sm:text-2xl font-bold leading-snug text-zinc-900 dark:text-white group-hover:text-violet-600 transition-colors flex items-start gap-1.5">
+              <span>{project.title}</span>
+              <FiArrowUpRight className="text-lg shrink-0 mt-1 opacity-0 -translate-x-1 translate-y-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 transition-all text-violet-600" />
+            </h3>
+          </div>
+
+          <div className="w-11 h-11 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0 overflow-hidden transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
+            {renderProjectVisual(project.image, project.title)}
+          </div>
+        </div>
+
+        <p className="text-zinc-600 dark:text-zinc-400 text-sm sm:text-[15px] leading-relaxed">
+          {project.desc}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-3.5 border-t border-zinc-100 dark:border-zinc-800/80">
+        {project.tags.slice(0, 4).map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400"
+          >
+            <TechIcon name={tag} className="text-xs text-violet-600" />
+            <span>{tag}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <section id="portfolio" className="py-20 md:py-32 px-4 sm:px-6 relative">
@@ -107,7 +191,7 @@ const Portfolio: React.FC = () => {
             className="space-y-4"
           >
             <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
-              03 // Portafolio
+              03 Portafolio
             </span>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight">
               Proyectos{' '}
@@ -149,112 +233,96 @@ const Portfolio: React.FC = () => {
           </div>
         </div>
 
-        {/* Animated 3D Tilt Spotlight Grid (last hovered card stays expanded to 2/3 columns) */}
+        {/* Desktop 3-column proportional bento for 'Todos':
+            Always 1 row of (2/3 + 1/3) and 1 row of (1/3 + 1/3 + 1/3).
+            Hovered card expands in place without changing rows; a non-selected neighbor shifts rows. */}
+        {selectedCategory === 'Todos' && (
+          <div className="hidden lg:flex flex-col gap-6">
+            {bento.rows.map((rowIds, rowIdx) => (
+              <div key={rowIdx} className="flex gap-6 items-stretch h-[350px]">
+                {rowIds.map((id) => {
+                  const project = projectById.get(id);
+                  if (!project) return null;
+                  const isExpanded = id === bento.expandedId;
+                  // Exact sub-pixel widths matching a 3-column grid (gap = 24px):
+                  // 1-col = (100% - 48px) / 3, 2-col = 2 * (100% - 48px) / 3 + 24px
+                  // Ensures untouched col-1 and col-3 cards stay 100% stationary (0px shift) across rows!
+                  const cardWidth = isExpanded
+                    ? 'calc((100% - 48px) * 2 / 3 + 24px)'
+                    : 'calc((100% - 48px) / 3)';
+
+                  return (
+                    <motion.div
+                      key={id}
+                      layout="position"
+                      layoutId={`bento-card-${id}`}
+                      transition={{
+                        layout: { type: 'spring', stiffness: 210, damping: 28 },
+                      }}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType === 'mouse' && !isExpanded) {
+                          handleSelectBentoCard(id);
+                        }
+                      }}
+                      onPointerLeave={(e) => {
+                        if (e.pointerType === 'mouse') {
+                          cancelHoverTimer();
+                        }
+                      }}
+                      style={{ width: cardWidth }}
+                      className="shrink-0 transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    >
+                      <SpotlightCard
+                        tilt
+                        spotlightColor="rgba(124, 58, 237, 0.18)"
+                        onClick={() => setActiveProject(project)}
+                        className={`group h-full rounded-3xl bg-white dark:bg-zinc-900 border transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-xl hover:shadow-violet-600/5 ${
+                          isExpanded
+                            ? 'border-violet-600/45 shadow-md shadow-violet-600/5'
+                            : 'border-zinc-200 dark:border-zinc-800 hover:border-violet-600/50'
+                        }`}
+                      >
+                        {renderCardContent(project)}
+                      </SpotlightCard>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Responsive grid for mobile/tablet AND for filtered categories */}
         <motion.div
           layout
-          className="grid sm:grid-cols-2 lg:grid-cols-3 lg:grid-flow-dense gap-6"
+          className={`grid sm:grid-cols-2 lg:grid-cols-3 gap-6 ${
+            selectedCategory === 'Todos' ? 'lg:hidden' : ''
+          }`}
         >
           <AnimatePresence mode="popLayout">
-            {filtered.map((project, idx) => {
-              const isExpanded = project.id === expandedId;
-              return (
-                <motion.div
-                  key={project.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.96, y: 18 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96, y: 10 }}
-                  transition={{
-                    layout: { type: 'spring', stiffness: 150, damping: 24, mass: 0.9 },
-                    duration: 0.4,
-                    delay: idx * 0.04,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  onPointerMove={(e) => {
-                    if (e.pointerType !== 'mouse') return;
-                    pointerPosRef.current = { x: e.clientX, y: e.clientY };
-                    if (project.id !== expandedId) {
-                      scheduleExpand(project.id, e.clientX, e.clientY);
-                    }
-                  }}
-                  onPointerEnter={(e) => {
-                    if (e.pointerType !== 'mouse') return;
-                    pointerPosRef.current = { x: e.clientX, y: e.clientY };
-                    if (project.id !== expandedId) {
-                      scheduleExpand(project.id, e.clientX, e.clientY);
-                    }
-                  }}
-                  onPointerLeave={(e) => {
-                    if (e.pointerType === 'mouse') {
-                      cancelPendingExpand();
-                    }
-                  }}
-                  className={isExpanded ? 'sm:col-span-2 lg:col-span-2' : ''}
+            {filtered.map((project, idx) => (
+              <motion.div
+                key={project.id}
+                layout="position"
+                initial={{ opacity: 0, scale: 0.96, y: 18 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                transition={{
+                  duration: 0.35,
+                  delay: idx * 0.04,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+              >
+                <SpotlightCard
+                  tilt
+                  spotlightColor="rgba(124, 58, 237, 0.18)"
+                  onClick={() => setActiveProject(project)}
+                  className="group h-full rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-violet-600/50 transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-xl hover:shadow-violet-600/5"
                 >
-                  <SpotlightCard
-                    tilt
-                    spotlightColor="rgba(124, 58, 237, 0.18)"
-                    onClick={() => setActiveProject(project)}
-                    className={`group h-full rounded-3xl bg-white dark:bg-zinc-900 border transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-xl hover:shadow-violet-600/5 ${
-                      isExpanded
-                        ? 'border-violet-600/45 shadow-md shadow-violet-600/5'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:border-violet-600/50'
-                    }`}
-                  >
-                    <div className="p-6 sm:p-8 flex flex-col justify-between h-full gap-6">
-                      <div>
-                        <motion.div
-                          layout="position"
-                          transition={{ type: 'spring', stiffness: 150, damping: 24, mass: 0.9 }}
-                          className="flex items-start justify-between gap-4 mb-6"
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
-                              {project.category}
-                            </span>
-                            <span className="font-mono text-[11px] text-zinc-400">
-                              {project.year}
-                            </span>
-                          </div>
-                          <div className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0 overflow-hidden transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
-                            {renderProjectVisual(project.image, project.title)}
-                          </div>
-                        </motion.div>
-
-                        <motion.div
-                          layout="position"
-                          transition={{ type: 'spring', stiffness: 150, damping: 24, mass: 0.9 }}
-                        >
-                          <h3 className="text-xl sm:text-2xl font-bold mb-2.5 text-zinc-900 dark:text-white group-hover:text-violet-600 transition-colors flex items-start justify-between gap-2">
-                            <span>{project.title}</span>
-                            <FiArrowUpRight className="text-lg shrink-0 opacity-0 -translate-x-1 translate-y-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 transition-all text-violet-600" />
-                          </h3>
-                          <p className="text-zinc-600 dark:text-zinc-400 text-sm sm:text-base leading-relaxed">
-                            {project.desc}
-                          </p>
-                        </motion.div>
-                      </div>
-
-                      <motion.div
-                        layout="position"
-                        transition={{ type: 'spring', stiffness: 150, damping: 24, mass: 0.9 }}
-                        className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80"
-                      >
-                        {project.tags.slice(0, 4).map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400"
-                          >
-                            <TechIcon name={tag} className="text-xs text-violet-600" />
-                            <span>{tag}</span>
-                          </span>
-                        ))}
-                      </motion.div>
-                    </div>
-                  </SpotlightCard>
-                </motion.div>
-              );
-            })}
+                  {renderCardContent(project)}
+                </SpotlightCard>
+              </motion.div>
+            ))}
           </AnimatePresence>
         </motion.div>
 
