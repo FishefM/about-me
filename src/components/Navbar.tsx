@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, useScroll, useSpring, AnimatePresence } from 'framer-motion';
 import { FiDownload } from 'react-icons/fi';
@@ -16,6 +16,7 @@ const Navbar: React.FC = () => {
   const [activeId, setActiveId] = useState<string>('');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [isVisible, setIsVisible] = useState(true);
+  const isVisibleRef = useRef(true);
   const location = useLocation();
   const navigate = useNavigate();
   const isHomePage = location.pathname === '/';
@@ -34,10 +35,16 @@ const Navbar: React.FC = () => {
     const onScroll = () => {
       const current = window.scrollY;
       if (current < lastScrollY || current < 40) {
-        setIsVisible(true);
+        if (!isVisibleRef.current) {
+          isVisibleRef.current = true;
+          setIsVisible(true);
+        }
       } else if (current > lastScrollY + 6) {
-        setIsVisible(false);
-        setIsOpen(false);
+        if (isVisibleRef.current) {
+          isVisibleRef.current = false;
+          setIsVisible(false);
+          setIsOpen(false);
+        }
       }
       lastScrollY = current;
     };
@@ -48,7 +55,6 @@ const Navbar: React.FC = () => {
 
   useEffect(() => {
     if (!isHomePage) {
-      setActiveId(location.pathname === '/notes' ? 'notes' : '');
       return;
     }
 
@@ -84,14 +90,19 @@ const Navbar: React.FC = () => {
     }, 100);
   };
 
-  const currentHighlight = hoveredId ?? activeId;
+  const effectiveActiveId = isHomePage
+    ? activeId
+    : location.pathname === '/notes'
+    ? 'notes'
+    : '';
+  const currentHighlight = hoveredId ?? effectiveActiveId;
 
   return (
     <motion.nav
       initial={{ y: -24, opacity: 0 }}
       animate={{ y: isVisible ? 0 : '-100%', opacity: 1 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed top-0 left-0 right-0 z-50 bg-white/75 dark:bg-zinc-950/75 backdrop-blur-xl border-b border-zinc-200/80 dark:border-zinc-800/80"
+      className="fixed top-0 left-0 right-0 z-50 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex justify-between items-center h-16">
@@ -206,7 +217,7 @@ const Navbar: React.FC = () => {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25 }}
-            className="md:hidden overflow-hidden bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800"
+            className="md:hidden overflow-hidden bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800"
           >
             <ul className="px-6 py-5 space-y-3">
               {navLinks.map((link) => {

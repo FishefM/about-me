@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiShuffle, FiRotateCcw, FiCheck } from 'react-icons/fi';
 import { TbRotate3D } from 'react-icons/tb';
@@ -16,15 +16,12 @@ interface FaceSpec {
   skill: string;
   shortLabel: string;
   normal: Vec3;
-  // Sticker visual styling
   bg: string;
   border: string;
   iconColor: string;
   dotColor: string;
-  // Camera angles to look directly at this face
   viewX: number;
   viewY: number;
-  // Local CSS transform for placing sticker on cubie
   faceTransform: (half: number) => string;
 }
 
@@ -123,7 +120,6 @@ const IDENTITY: Mat3 = [
   [0, 0, 1],
 ];
 
-// Exact 90-degree rotation matrices matching CSS rotateX/rotateY/rotateZ
 function rotMat90(axis: Axis, dir: Dir): Mat3 {
   const s = dir;
   if (axis === 'x') {
@@ -177,12 +173,10 @@ function cross(a: Vec3, b: Vec3): Vec3 {
   ];
 }
 
-// Column-major CSS matrix3d string for an integer 3x3 rotation matrix
 function mat3ToCssMatrix3d(m: Mat3): string {
   return `matrix3d(${m[0][0]},${m[1][0]},${m[2][0]},0,${m[0][1]},${m[1][1]},${m[2][1]},0,${m[0][2]},${m[1][2]},${m[2][2]},0,0,0,0,1)`;
 }
 
-// Project a 3D world vector onto 2D screen under CSS transform: rotateX(viewX) rotateY(viewY)
 function projectToScreen(v: Vec3, viewXDeg: number, viewYDeg: number): [number, number] {
   const rx = (viewXDeg * Math.PI) / 180;
   const ry = (viewYDeg * Math.PI) / 180;
@@ -191,12 +185,10 @@ function projectToScreen(v: Vec3, viewXDeg: number, viewYDeg: number): [number, 
   const cosX = Math.cos(rx);
   const sinX = Math.sin(rx);
 
-  // First apply Ry(viewY)
   const x1 = v[0] * cosY + v[2] * sinY;
   const y1 = v[1];
   const z1 = -v[0] * sinY + v[2] * cosY;
 
-  // Then apply Rx(viewX)
   const x2 = x1;
   const y2 = y1 * cosX - z1 * sinX;
   return [x2, y2];
@@ -222,7 +214,7 @@ function createSolvedCubies(): Cubie[] {
   for (let x = -1; x <= 1; x++) {
     for (let y = -1; y <= 1; y++) {
       for (let z = -1; z <= 1; z++) {
-        if (x === 0 && y === 0 && z === 0) continue; // Inner core not visible
+        if (x === 0 && y === 0 && z === 0) continue;
         const stickers: Partial<Record<FaceKey, FaceKey>> = {};
         if (z === 1) stickers.front = 'front';
         if (z === -1) stickers.back = 'back';
@@ -269,7 +261,6 @@ function isCubeSolved(cubies: Cubie[]): boolean {
     let expectedFace: FaceKey | null = null;
     for (const cubie of cubies) {
       if (cubie.pos[check.axisIdx] !== check.layer) continue;
-      // Find which local sticker currently points along targetNormal
       let found: FaceKey | null = null;
       for (const localKey of Object.keys(cubie.stickers) as FaceKey[]) {
         const worldNormal = mulMat3Vec(cubie.rot, FACE_BY_KEY[localKey].normal);
@@ -292,29 +283,121 @@ function isCubeSolved(cubies: Cubie[]): boolean {
 
 const ALL_FACE_KEYS: FaceKey[] = ['front', 'back', 'right', 'left', 'top', 'bottom'];
 
+interface CubieViewProps {
+  cubie: Cubie;
+  cubieSize: number;
+  step: number;
+  half: number;
+  showInternalFaces: boolean;
+  onStickerPointerDown: (
+    e: React.PointerEvent<HTMLDivElement>,
+    cubie: Cubie,
+    faceKey: FaceKey
+  ) => void;
+}
+
+const CubieView = React.memo<CubieViewProps>(
+  ({ cubie, cubieSize, step, half, showInternalFaces, onStickerPointerDown }) => {
+    const tx = cubie.pos[0] * step;
+    const ty = cubie.pos[1] * step;
+    const tz = cubie.pos[2] * step;
+    const transform = `translate3d(${tx}px, ${ty}px, ${tz}px) ${mat3ToCssMatrix3d(cubie.rot)}`;
+
+    const facesToRender = showInternalFaces
+      ? ALL_FACE_KEYS
+      : (Object.keys(cubie.stickers) as FaceKey[]);
+
+    return (
+      <div
+        style={{
+          width: cubieSize,
+          height: cubieSize,
+          marginLeft: -half,
+          marginTop: -half,
+          transform,
+          transformStyle: 'preserve-3d',
+        }}
+        className="absolute top-1/2 left-1/2"
+      >
+        {facesToRender.map((faceKey) => {
+          const stickerKey = cubie.stickers[faceKey];
+          const faceSpec = FACE_BY_KEY[faceKey];
+          const stickerSpec = stickerKey ? FACE_BY_KEY[stickerKey] : null;
+
+          return (
+            <div
+              key={faceKey}
+              onPointerDown={
+                stickerSpec ? (e) => onStickerPointerDown(e, cubie, faceKey) : undefined
+              }
+              style={{
+                width: cubieSize,
+                height: cubieSize,
+                transform: faceSpec.faceTransform(half),
+                backfaceVisibility: 'hidden',
+                touchAction: 'none',
+                outline: '1px solid transparent',
+              }}
+              className={`absolute inset-0 rounded-[12px] bg-[#141418] p-[7px] flex items-center justify-center select-none ${
+                stickerSpec ? 'cursor-grab active:cursor-grabbing' : ''
+              }`}
+            >
+              {stickerSpec && (
+                <>
+                  <span aria-hidden="true" className="absolute -inset-[4px]" />
+                  <div
+                    className={`relative z-10 w-full h-full rounded-[14px] flex items-center justify-center ${stickerSpec.bg} border-2 ${stickerSpec.border} shadow-[inset_0_2px_3px_rgba(255,255,255,0.35),inset_0_-4px_8px_rgba(0,0,0,0.28)]`}
+                  >
+                    <TechIcon
+                      name={stickerSpec.skill}
+                      className={`text-[40px] sm:text-[46px] pointer-events-none drop-shadow-xs ${stickerSpec.iconColor}`}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+);
+CubieView.displayName = 'CubieView';
+
+const DEFAULT_VIEW = { x: -24, y: -32 };
+
 const TechRubiksCube: React.FC = () => {
   const [cubies, setCubies] = useState<Cubie[]>(() => createSolvedCubies());
   const [activeMove, setActiveMove] = useState<(Move & { key: number }) | null>(null);
-  const [view, setView] = useState<{ x: number; y: number }>({ x: -24, y: -32 });
-  const [smoothView, setSmoothView] = useState(false);
   const [moveCount, setMoveCount] = useState(0);
   const [hasScrambled, setHasScrambled] = useState(false);
-  const [activeSkill, setActiveSkill] = useState<FaceKey>('front');
   const [isTouchViewport, setIsTouchViewport] = useState(false);
   const [mobileInteractive, setMobileInteractive] = useState(false);
   const [isSolving, setIsSolving] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const moveQueueRef = useRef<Move[]>([]);
   const historyRef = useRef<Move[]>([]);
   const activeMoveRef = useRef<(Move & { key: number }) | null>(null);
   const moveKeyRef = useRef(0);
-  const viewRef = useRef(view);
-  viewRef.current = view;
-  const stageRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<{ x: number; y: number }>({ ...DEFAULT_VIEW });
+
+  const applyCameraTransform = useCallback((smooth: boolean) => {
+    const cam = cameraRef.current;
+    if (!cam) return;
+    cam.style.transition = smooth
+      ? 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none';
+    cam.style.transform = `scale3d(0.5, 0.5, 0.5) rotateX(${viewRef.current.x}deg) rotateY(${viewRef.current.y}deg)`;
+  }, []);
+
+  useLayoutEffect(() => {
+    applyCameraTransform(false);
+  }, [applyCameraTransform]);
 
   // 2x supersampled CSS-3D dimensions (downscaled via scale3d(0.5, 0.5, 0.5))
-  // so browsers rasterize every sticker & SVG icon at double resolution for crisp 3D edges
   const [cubieSize, setCubieSize] = useState(112);
   useEffect(() => {
     const coarseQuery = window.matchMedia('(pointer: coarse)');
@@ -331,7 +414,6 @@ const TechRubiksCube: React.FC = () => {
     };
   }, []);
 
-  // Auto-release mobile 3D lock if user taps outside the cube area
   useEffect(() => {
     if (!mobileInteractive) return;
     const onOutsidePointerDown = (e: PointerEvent) => {
@@ -346,6 +428,9 @@ const TechRubiksCube: React.FC = () => {
   const gap = 2;
   const step = cubieSize + gap;
   const half = cubieSize / 2;
+  // Compact 6-face inner dark core blocks light through 1px seams while idle (replaces 102 internal faces)
+  const coreSize = step * 2 + cubieSize - 28;
+  const coreHalf = coreSize / 2;
 
   const solved = useMemo(() => isCubeSolved(cubies) && activeMove === null, [cubies, activeMove]);
 
@@ -379,13 +464,11 @@ const TechRubiksCube: React.FC = () => {
     setCubies((prev) => applyMoveToCubies(prev, current));
     setActiveMove(null);
     setMoveCount((c) => c + 1);
-    // Start next queued move on the next tick so React commits state cleanly
     requestAnimationFrame(() => {
       startNextMove();
     });
   }, [startNextMove]);
 
-  // Drag state: either orbiting the whole cube OR swiping a specific sticker to twist a slice
   const dragRef = useRef<{
     mode: 'orbit' | 'sticker';
     pointerId: number;
@@ -398,19 +481,17 @@ const TechRubiksCube: React.FC = () => {
     triggered?: boolean;
   } | null>(null);
 
-  const captureOnStage = (pointerId: number) => {
+  const captureOnStage = useCallback((pointerId: number) => {
     try {
       stageRef.current?.setPointerCapture(pointerId);
     } catch {
       // Ignore if pointer capture is unsupported or already released
     }
-  };
+  }, []);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // On touch devices, only orbit the 3D camera when camera mode is explicitly enabled
     if (e.pointerType !== 'mouse' && !mobileInteractive) return;
     captureOnStage(e.pointerId);
-    setSmoothView(false);
     dragRef.current = {
       mode: 'orbit',
       pointerId: e.pointerId,
@@ -421,28 +502,24 @@ const TechRubiksCube: React.FC = () => {
     };
   };
 
-  const handleStickerPointerDown = (
-    e: React.PointerEvent<HTMLDivElement>,
-    cubie: Cubie,
-    faceKey: FaceKey
-  ) => {
-    // Touching/dragging a sticker ALWAYS twists that slice (regardless of mobile 3D camera toggle)
-    e.stopPropagation();
-    captureOnStage(e.pointerId);
-    setSmoothView(false);
-    setActiveSkill(cubie.stickers[faceKey] ?? activeSkill);
-    dragRef.current = {
-      mode: 'sticker',
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startViewX: viewRef.current.x,
-      startViewY: viewRef.current.y,
-      cubie,
-      faceKey,
-      triggered: false,
-    };
-  };
+  const handleStickerPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, cubie: Cubie, faceKey: FaceKey) => {
+      e.stopPropagation();
+      captureOnStage(e.pointerId);
+      dragRef.current = {
+        mode: 'sticker',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startViewX: viewRef.current.x,
+        startViewY: viewRef.current.y,
+        cubie,
+        faceKey,
+        triggered: false,
+      };
+    },
+    [captureOnStage]
+  );
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
@@ -452,14 +529,15 @@ const TechRubiksCube: React.FC = () => {
     const dy = e.clientY - d.startY;
 
     if (d.mode === 'orbit') {
-      setView({
+      // Direct DOM transform update -> 0 React re-renders while orbiting
+      viewRef.current = {
         x: Math.max(-85, Math.min(85, d.startViewX - dy * 0.48)),
         y: d.startViewY + dx * 0.55,
-      });
+      };
+      applyCameraTransform(false);
       return;
     }
 
-    // Sticker swipe -> lower threshold on touch so quick mobile flicks always register
     const threshold = e.pointerType === 'touch' ? 12 : 18;
     if (d.mode === 'sticker' && !d.triggered && Math.hypot(dx, dy) >= threshold) {
       d.triggered = true;
@@ -467,13 +545,11 @@ const TechRubiksCube: React.FC = () => {
       const localFace = FACE_BY_KEY[d.faceKey!];
       const worldNormal = mulMat3Vec(cubie.rot, localFace.normal);
 
-      // The two world basis vectors lying tangent to this face
       const tangents: Vec3[] = [];
       if (worldNormal[0] === 0) tangents.push([1, 0, 0]);
       if (worldNormal[1] === 0) tangents.push([0, 1, 0]);
       if (worldNormal[2] === 0) tangents.push([0, 0, 1]);
 
-      // Pick whichever tangent aligns best with the 2D screen drag vector
       let bestTangent = tangents[0];
       let bestDot = -Infinity;
       let bestSign: Dir = 1;
@@ -495,7 +571,6 @@ const TechRubiksCube: React.FC = () => {
         bestTangent[2] * bestSign,
       ];
 
-      // Right-hand CSS rotation axis & direction = cross(worldNormal, moveVec)
       const rotVec = cross(worldNormal, moveVec);
       let axis: Axis = 'y';
       let dir: Dir = 1;
@@ -532,7 +607,6 @@ const TechRubiksCube: React.FC = () => {
     const moves: Move[] = [];
     let lastAxis: Axis | null = null;
 
-    // 24 rapid speed-cube moves (heavily favoring outer faces so all 6 faces genuinely scramble)
     for (let i = 0; i < 24; i++) {
       const candidates = axes.filter((a) => a !== lastAxis);
       const axis = candidates[Math.floor(Math.random() * candidates.length)];
@@ -552,16 +626,14 @@ const TechRubiksCube: React.FC = () => {
   const handleSolve = async () => {
     if (isSolving || moveQueueRef.current.length > 0 || activeMoveRef.current) return;
     if (solved) {
-      setSmoothView(true);
-      setView({ x: -24, y: -32 });
+      viewRef.current = { ...DEFAULT_VIEW };
+      applyCameraTransform(true);
       return;
     }
 
     setIsSolving(true);
     try {
-      // Lazy-load the pure-TS Thistlethwaite solver only when clicked
       const { solveCubeThistlethwaite } = await import('../utils/thistlethwaite');
-      // Yield a frame so the button spin feedback paints smoothly on first table init
       await new Promise((r) => requestAnimationFrame(r));
 
       const solution = solveCubeThistlethwaite(cubies);
@@ -589,75 +661,25 @@ const TechRubiksCube: React.FC = () => {
       : 2
     : null;
 
-  const isCubieInActiveLayer = (c: Cubie) =>
-    activeMove !== null && activeAxisIdx !== null && c.pos[activeAxisIdx] === activeMove.layer;
+  const { staticCubies, turningCubies } = useMemo(() => {
+    if (!activeMove || activeAxisIdx === null) {
+      return { staticCubies: cubies, turningCubies: [] as Cubie[] };
+    }
+    const stat: Cubie[] = [];
+    const turn: Cubie[] = [];
+    for (const c of cubies) {
+      if (c.pos[activeAxisIdx] === activeMove.layer) turn.push(c);
+      else stat.push(c);
+    }
+    return { staticCubies: stat, turningCubies: turn };
+  }, [cubies, activeMove, activeAxisIdx]);
+
+  const needsInternalFaces = (c: Cubie) =>
+    activeMove !== null &&
+    activeAxisIdx !== null &&
+    Math.abs(c.pos[activeAxisIdx] - activeMove.layer) <= 1;
 
   const allowTouchCapture = !isTouchViewport || mobileInteractive;
-
-  const renderCubie = (cubie: Cubie) => {
-    const tx = cubie.pos[0] * step;
-    const ty = cubie.pos[1] * step;
-    const tz = cubie.pos[2] * step;
-    const transform = `translate3d(${tx}px, ${ty}px, ${tz}px) ${mat3ToCssMatrix3d(cubie.rot)}`;
-
-    return (
-      <div
-        key={cubie.id}
-        style={{
-          width: cubieSize,
-          height: cubieSize,
-          marginLeft: -half,
-          marginTop: -half,
-          transform,
-          transformStyle: 'preserve-3d',
-        }}
-        className="absolute top-1/2 left-1/2"
-      >
-        {ALL_FACE_KEYS.map((faceKey) => {
-          const stickerKey = cubie.stickers[faceKey];
-          const faceSpec = FACE_BY_KEY[faceKey];
-          const stickerSpec = stickerKey ? FACE_BY_KEY[stickerKey] : null;
-
-          return (
-            <div
-              key={faceKey}
-              onPointerDown={
-                stickerSpec ? (e) => handleStickerPointerDown(e, cubie, faceKey) : undefined
-              }
-              style={{
-                width: cubieSize,
-                height: cubieSize,
-                transform: faceSpec.faceTransform(half),
-                backfaceVisibility: 'hidden',
-                touchAction: 'none',
-                // Triggers GPU edge anti-aliasing on CSS 3D transformed faces
-                outline: '1px solid transparent',
-              }}
-              className={`absolute inset-0 rounded-[12px] bg-[#141418] p-[7px] flex items-center justify-center select-none ${
-                stickerSpec ? 'cursor-grab active:cursor-grabbing' : ''
-              }`}
-            >
-              {stickerSpec && (
-                <>
-                  {/* Invisible hit-area expander bridging the 2px seam between cubies */}
-                  <span aria-hidden="true" className="absolute -inset-[4px]" />
-                  {/* Inset glossy sticker inside matte dark cubie bezel for silky anti-aliased edges */}
-                  <div
-                    className={`relative z-10 w-full h-full rounded-[14px] flex items-center justify-center ${stickerSpec.bg} border-2 ${stickerSpec.border} shadow-[inset_0_2px_3px_rgba(255,255,255,0.35),inset_0_-4px_8px_rgba(0,0,0,0.28)]`}
-                  >
-                    <TechIcon
-                      name={stickerSpec.skill}
-                      className={`text-[40px] sm:text-[46px] pointer-events-none drop-shadow-xs ${stickerSpec.iconColor}`}
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
 
   const turnRotateTarget = activeMove
     ? activeMove.axis === 'x'
@@ -669,7 +691,7 @@ const TechRubiksCube: React.FC = () => {
 
   return (
     <div ref={rootRef} className="w-full space-y-2">
-      {/* Open 3D Interactive Stage (scroll-safe on mobile until 3D toggle is enabled) */}
+      {/* Open 3D Interactive Stage */}
       <div
         ref={stageRef}
         onPointerDown={handleStagePointerDown}
@@ -681,25 +703,65 @@ const TechRubiksCube: React.FC = () => {
           allowTouchCapture ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
       >
-        {/* Subtle ambient violet glow behind the floating cube */}
+        {/* Lightweight radial ambient glow (replaces expensive blur-3xl filter) */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute w-52 h-52 rounded-full blur-3xl transition-colors duration-300 ${
-            mobileInteractive ? 'bg-violet-500/35' : 'bg-violet-600/20'
-          }`}
+          style={{
+            background: mobileInteractive
+              ? 'radial-gradient(circle, rgba(139, 92, 246, 0.34) 0%, rgba(139, 92, 246, 0.1) 45%, transparent 72%)'
+              : 'radial-gradient(circle, rgba(124, 58, 237, 0.22) 0%, rgba(124, 58, 237, 0.06) 45%, transparent 72%)',
+          }}
+          className="pointer-events-none absolute w-72 h-72 rounded-full transition-opacity duration-300"
         />
 
-        {/* Camera / World Transform (scale3d(0.5) downscales 2x supersampled cubies cleanly) */}
+        {/* Camera / World Transform (transform managed imperatively via cameraRef) */}
         <div
+          ref={cameraRef}
           style={{
             transformStyle: 'preserve-3d',
-            transform: `scale3d(0.5, 0.5, 0.5) rotateX(${view.x}deg) rotateY(${view.y}deg)`,
-            transition: smoothView ? 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
           }}
           className="relative w-0 h-0 will-change-transform"
         >
+          {/* Compact 6-face inner core while idle (avoids 102 internal cubie faces) */}
+          {!activeMove && (
+            <div
+              aria-hidden="true"
+              style={{
+                width: coreSize,
+                height: coreSize,
+                marginLeft: -coreHalf,
+                marginTop: -coreHalf,
+                transformStyle: 'preserve-3d',
+              }}
+              className="pointer-events-none absolute top-1/2 left-1/2"
+            >
+              {ALL_FACE_KEYS.map((faceKey) => (
+                <div
+                  key={faceKey}
+                  style={{
+                    width: coreSize,
+                    height: coreSize,
+                    transform: FACE_BY_KEY[faceKey].faceTransform(coreHalf),
+                    backfaceVisibility: 'hidden',
+                  }}
+                  className="absolute inset-0 bg-[#141418]"
+                />
+              ))}
+            </div>
+          )}
+
           {/* Static cubies */}
-          {cubies.filter((c) => !isCubieInActiveLayer(c)).map(renderCubie)}
+          {staticCubies.map((c) => (
+            <CubieView
+              key={c.id}
+              cubie={c}
+              cubieSize={cubieSize}
+              step={step}
+              half={half}
+              showInternalFaces={needsInternalFaces(c)}
+              onStickerPointerDown={handleStickerPointerDown}
+            />
+          ))}
 
           {/* Active turning slice pivot */}
           {activeMove && (
@@ -715,7 +777,17 @@ const TechRubiksCube: React.FC = () => {
               style={{ transformStyle: 'preserve-3d' }}
               className="absolute inset-0"
             >
-              {cubies.filter(isCubieInActiveLayer).map(renderCubie)}
+              {turningCubies.map((c) => (
+                <CubieView
+                  key={c.id}
+                  cubie={c}
+                  cubieSize={cubieSize}
+                  step={step}
+                  half={half}
+                  showInternalFaces
+                  onStickerPointerDown={handleStickerPointerDown}
+                />
+              ))}
             </motion.div>
           )}
         </div>

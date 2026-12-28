@@ -1,11 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   motion,
-  useMotionTemplate,
   useMotionValue,
   useSpring,
   useTransform,
 } from 'framer-motion';
+
+function getHasFinePointer(): boolean {
+  if (typeof window === 'undefined') return true;
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
 
 interface MagneticProps {
   children: React.ReactNode;
@@ -19,23 +23,31 @@ export const Magnetic: React.FC<MagneticProps> = ({
   strength = 0.28,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
 
   const springX = useSpring(x, { stiffness: 260, damping: 18, mass: 0.4 });
   const springY = useSpring(y, { stiffness: 260, damping: 18, mass: 0.4 });
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
+  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    rectRef.current = ref.current?.getBoundingClientRect() ?? null;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const rect = rectRef.current ?? ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    rectRef.current = rect;
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
     x.set((e.clientX - centerX) * strength);
     y.set((e.clientY - centerY) * strength);
   };
 
-  const handleMouseLeave = () => {
+  const handlePointerLeave = () => {
+    rectRef.current = null;
     x.set(0);
     y.set(0);
   };
@@ -43,8 +55,9 @@ export const Magnetic: React.FC<MagneticProps> = ({
   return (
     <motion.div
       ref={ref}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={handlePointerEnter}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       style={{ x: springX, y: springY }}
       className={`inline-block ${className}`}
     >
@@ -61,6 +74,8 @@ interface SpotlightCardProps {
   onClick?: () => void;
 }
 
+const SPOTLIGHT_RADIUS = 380;
+
 export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   children,
   className = '',
@@ -69,11 +84,21 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   onClick,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
+  const rectRef = useRef<DOMRect | null>(null);
+  const [finePointer, setFinePointer] = useState(getHasFinePointer);
+  const [hovered, setHovered] = useState(false);
+
+  const mouseX = useMotionValue(-SPOTLIGHT_RADIUS);
+  const mouseY = useMotionValue(-SPOTLIGHT_RADIUS);
   const normX = useMotionValue(0.5);
   const normY = useMotionValue(0.5);
-  const [hovered, setHovered] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const onChange = () => setFinePointer(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   const rotateX = useSpring(useTransform(normY, [0, 1], [6, -6]), {
     stiffness: 220,
@@ -84,25 +109,33 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
     damping: 22,
   });
 
-  const background = useMotionTemplate`radial-gradient(380px circle at ${mouseX}px ${mouseY}px, ${spotlightColor}, transparent 75%)`;
+  const enableTilt = tilt && finePointer;
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
+  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    rectRef.current = ref.current?.getBoundingClientRect() ?? null;
+    setHovered(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const rect = rectRef.current ?? ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    rectRef.current = rect;
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
     mouseX.set(px);
     mouseY.set(py);
-    if (tilt) {
+    if (enableTilt && rect.width > 0 && rect.height > 0) {
       normX.set(px / rect.width);
       normY.set(py / rect.height);
     }
   };
 
-  const handleMouseLeave = () => {
+  const handlePointerLeave = () => {
+    rectRef.current = null;
     setHovered(false);
-    if (tilt) {
+    if (enableTilt) {
       normX.set(0.5);
       normY.set(0.5);
     }
@@ -111,12 +144,12 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   return (
     <motion.div
       ref={ref}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={finePointer ? handlePointerEnter : undefined}
+      onPointerMove={finePointer ? handlePointerMove : undefined}
+      onPointerLeave={finePointer ? handlePointerLeave : undefined}
       onClick={onClick}
       style={
-        tilt
+        enableTilt
           ? {
               rotateX,
               rotateY,
@@ -127,11 +160,22 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
       }
       className={`relative overflow-hidden ${className}`}
     >
-      <motion.div
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-px transition-opacity duration-300"
-        style={{ background, opacity: hovered ? 1 : 0 }}
-      />
+      {finePointer && (
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 rounded-full transition-opacity duration-300"
+          style={{
+            width: SPOTLIGHT_RADIUS * 2,
+            height: SPOTLIGHT_RADIUS * 2,
+            marginLeft: -SPOTLIGHT_RADIUS,
+            marginTop: -SPOTLIGHT_RADIUS,
+            x: mouseX,
+            y: mouseY,
+            opacity: hovered ? 1 : 0,
+            background: `radial-gradient(circle at center, ${spotlightColor} 0%, transparent 75%)`,
+          }}
+        />
+      )}
       <div className="relative z-10 h-full">{children}</div>
     </motion.div>
   );

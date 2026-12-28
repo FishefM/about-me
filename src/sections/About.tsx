@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { SpotlightCard } from '../components/KineticUI';
 import TechRubiksCube from '../components/TechRubiksCube';
-import perfilImage from '../assets/perfil.png';
+import perfilImage from '../assets/perfil.webp';
 
 const About: React.FC = () => (
   <section id="about" className="py-20 md:py-32 px-4 sm:px-6 relative">
@@ -11,7 +11,7 @@ const About: React.FC = () => (
       <motion.div
         initial={{ opacity: 0, x: -30 }}
         whileInView={{ opacity: 1, x: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
+        viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
         className="lg:col-span-5 max-w-sm mx-auto w-full lg:max-w-none"
       >
@@ -24,6 +24,10 @@ const About: React.FC = () => (
             <img
               src={perfilImage}
               alt="Yucef Hernández"
+              width={960}
+              height={960}
+              loading="lazy"
+              decoding="async"
               className="object-cover w-full h-full transition-transform duration-700 group-hover:scale-105"
             />
           </div>
@@ -35,7 +39,7 @@ const About: React.FC = () => (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: false, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.6 }}
           className="space-y-4"
         >
@@ -53,7 +57,7 @@ const About: React.FC = () => (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: false, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.6, delay: 0.1 }}
           className="space-y-4 text-zinc-600 dark:text-zinc-400 text-base sm:text-lg leading-relaxed"
         >
@@ -69,7 +73,7 @@ const About: React.FC = () => (
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: false, amount: 0.15 }}
+          viewport={{ once: true, amount: 0.15 }}
           transition={{ duration: 0.6, delay: 0.15 }}
           className="pt-1"
         >

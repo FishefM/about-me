@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, animate, motion, useAnimationFrame, useMotionValue, useTransform } from 'framer-motion';
+import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import TechIcon from './TechIcon';
 
 const stack = [
@@ -15,11 +15,10 @@ const stack = [
   'Vite',
 ];
 
-// Multi-lane data flow particles traveling from Mobile -> PC (JS-driven for smooth speed surge)
 const particles: Array<{
   top: string;
-  baseSpeed: number; // fraction of corridor width per ms
-  initOffset: number; // initial progress 0..1
+  baseSpeed: number;
+  initOffset: number;
   type: 'streak' | 'dot' | 'ring';
   color: string;
 }> = [
@@ -37,35 +36,35 @@ const particles: Array<{
   { top: '49%', baseSpeed: 1 / 7200, initOffset: 0.94, type: 'streak', color: 'bg-gradient-to-r from-transparent via-violet-500/90 to-fuchsia-500' },
 ];
 
-// Belt timing & speeds (exact pixel wrap using ResizeObserver)
-const BASE_PX_PER_MS = 0.048; // ~48px/s at rest
+const BASE_PX_PER_MS = 0.048;
 const BELT_MAX_SPEED = 12;
 const BELT_DELAY_MS = 380;
 const BELT_RAMP_UP_MS = 4000;
 const BELT_RAMP_DOWN_MS = 2000;
 
-// Particle speeds (smoother, slower glide at rest and during ramp-up)
 const PARTICLE_MAX_SPEED = 3.2;
 const PARTICLE_ACCEL_TAU_MS = 420;
 const PARTICLE_DECEL_TAU_MS = 750;
 
-const ChipRow: React.FC<{ copyRef?: React.RefObject<HTMLDivElement | null> }> = ({ copyRef }) => (
-  <div ref={copyRef} className="flex shrink-0 items-center gap-4 sm:gap-5 pr-4 sm:pr-5">
-    {stack.map((tech) => (
-      <div
-        key={tech}
-        className="group/chip flex items-center gap-2 shrink-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/70 hover:shadow-md hover:shadow-violet-600/15 text-zinc-700 dark:text-zinc-200 hover:text-violet-600 dark:hover:text-violet-400 transition-colors duration-200"
-      >
-        <TechIcon name={tech} className="text-base sm:text-lg shrink-0" />
-        <span className="font-mono text-[10px] sm:text-xs font-medium tracking-wide whitespace-nowrap">
-          {tech}
-        </span>
-      </div>
-    ))}
-  </div>
+const ChipRow: React.FC<{ copyRef?: React.RefObject<HTMLDivElement | null> }> = React.memo(
+  ({ copyRef }) => (
+    <div ref={copyRef} className="flex shrink-0 items-center gap-4 sm:gap-5 pr-4 sm:pr-5">
+      {stack.map((tech) => (
+        <div
+          key={tech}
+          className="group/chip flex items-center gap-2 shrink-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/70 hover:shadow-md hover:shadow-violet-600/15 text-zinc-700 dark:text-zinc-200 hover:text-violet-600 dark:hover:text-violet-400 transition-colors duration-200"
+        >
+          <TechIcon name={tech} className="text-base sm:text-lg shrink-0" />
+          <span className="font-mono text-[10px] sm:text-xs font-medium tracking-wide whitespace-nowrap">
+            {tech}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
 );
+ChipRow.displayName = 'ChipRow';
 
-// Touch speed gears: tap 1 -> medium, tap 2 -> max, tap 3 -> back to normal
 const TOUCH_GEARS = [
   { beltTargetRamp: 0, particleSpeed: 1 },
   { beltTargetRamp: 0.56, particleSpeed: 2.0 },
@@ -90,6 +89,7 @@ const TechStream: React.FC = () => {
   const flashTimerRef = useRef<number | null>(null);
 
   const rampMV = useMotionValue(0);
+  const lastRampRef = useRef(0);
   const phoneScale = useMotionValue(1);
   const pcScale = useMotionValue(1);
   const hoveredRef = useRef(false);
@@ -111,7 +111,6 @@ const TechStream: React.FC = () => {
         if (offsetPxRef.current === 0) {
           offsetPxRef.current = -w;
         } else {
-          // Keep offset cleanly inside [-w, 0) on resize
           offsetPxRef.current = -(((Math.abs(offsetPxRef.current) % w) + w) % w);
         }
       }
@@ -126,91 +125,127 @@ const TechStream: React.FC = () => {
     if (firstCopyRef.current) ro.observe(firstCopyRef.current);
     if (corridorRef.current) ro.observe(corridorRef.current);
 
-    // Pause animation loop when off-screen to save CPU/battery
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      if (!isVisibleRef.current || document.hidden) {
+        rafId = 0;
+        return;
+      }
+
+      const safeDelta = Math.min(now - lastTime, 64);
+      lastTime = now;
+
+      // 1) Particles follow hover (mouse) or touch gear
+      const gear = TOUCH_GEARS[touchGearRef.current];
+      const targetParticleSpeed = hoveredRef.current ? PARTICLE_MAX_SPEED : gear.particleSpeed;
+      const isAcceleratingParticles = targetParticleSpeed > particleSpeedRef.current;
+      const tau = isAcceleratingParticles ? PARTICLE_ACCEL_TAU_MS : PARTICLE_DECEL_TAU_MS;
+      particleSpeedRef.current +=
+        (targetParticleSpeed - particleSpeedRef.current) * (1 - Math.exp(-safeDelta / tau));
+
+      const cw = corridorWidthRef.current;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        let nextPos = particlePosRef.current[i] + safeDelta * p.baseSpeed * particleSpeedRef.current;
+        if (nextPos > 1.04) nextPos -= 1.08;
+        particlePosRef.current[i] = nextPos;
+
+        const node = particleNodesRef.current[i];
+        if (node && cw > 0) {
+          const edgeFade =
+            nextPos < 0.08
+              ? Math.max(0, nextPos / 0.08)
+              : nextPos > 0.92
+              ? Math.max(0, (1.02 - nextPos) / 0.1)
+              : 1;
+          const stretch = p.type === 'streak' ? 1 + (particleSpeedRef.current - 1) * 0.16 : 1;
+          node.style.opacity = `${edgeFade}`;
+          node.style.transform = `translate3d(${nextPos * cw}px, -50%, 0) scaleX(${stretch})`;
+        }
+      }
+
+      // 2) Belt follows hover (mouse) or active touch gear
+      const targetBeltRamp = hoveredRef.current ? 1 : gear.beltTargetRamp;
+      if (hoveredRef.current) {
+        hoverElapsedRef.current += safeDelta;
+        if (hoverElapsedRef.current >= BELT_DELAY_MS) {
+          beltRampRef.current = Math.min(1, beltRampRef.current + safeDelta / BELT_RAMP_UP_MS);
+        }
+      } else {
+        hoverElapsedRef.current = 0;
+        if (beltRampRef.current < targetBeltRamp) {
+          beltRampRef.current = Math.min(
+            targetBeltRamp,
+            beltRampRef.current + safeDelta / 1600
+          );
+        } else if (beltRampRef.current > targetBeltRamp) {
+          beltRampRef.current = Math.max(
+            targetBeltRamp,
+            beltRampRef.current - safeDelta / BELT_RAMP_DOWN_MS
+          );
+        }
+      }
+
+      const r = beltRampRef.current;
+      if (Math.abs(r - lastRampRef.current) > 0.002) {
+        lastRampRef.current = r;
+        rampMV.set(r);
+      }
+
+      const w = copyWidthRef.current;
+      const track = trackRef.current;
+      if (w > 0 && track) {
+        const currentBeltSpeed = 1 + (BELT_MAX_SPEED - 1) * (r * r);
+        let nextX = offsetPxRef.current + safeDelta * BASE_PX_PER_MS * currentBeltSpeed;
+        while (nextX >= 0) nextX -= w;
+        offsetPxRef.current = nextX;
+        track.style.transform = `translate3d(${nextX}px, 0, 0)`;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const startLoop = () => {
+      if (!isVisibleRef.current || document.hidden || rafId !== 0) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const stopLoop = () => {
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const io = new IntersectionObserver(
       ([entry]) => {
         isVisibleRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) startLoop();
+        else stopLoop();
       },
       { threshold: 0 }
     );
     if (rootRef.current) io.observe(rootRef.current);
 
+    const onVisibility = () => {
+      if (document.hidden) stopLoop();
+      else startLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    startLoop();
+
     return () => {
+      stopLoop();
       ro.disconnect();
       io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
     };
-  }, []);
-
-  useAnimationFrame((_, delta) => {
-    if (!isVisibleRef.current) return;
-    const safeDelta = Math.min(delta, 64);
-
-    // 1) Particles follow hover (mouse) or touch gear
-    const gear = TOUCH_GEARS[touchGearRef.current];
-    const targetParticleSpeed = hoveredRef.current ? PARTICLE_MAX_SPEED : gear.particleSpeed;
-    const isAcceleratingParticles = targetParticleSpeed > particleSpeedRef.current;
-    const tau = isAcceleratingParticles ? PARTICLE_ACCEL_TAU_MS : PARTICLE_DECEL_TAU_MS;
-    particleSpeedRef.current +=
-      (targetParticleSpeed - particleSpeedRef.current) * (1 - Math.exp(-safeDelta / tau));
-
-    const cw = corridorWidthRef.current;
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      let nextPos = particlePosRef.current[i] + safeDelta * p.baseSpeed * particleSpeedRef.current;
-      if (nextPos > 1.04) nextPos -= 1.08;
-      particlePosRef.current[i] = nextPos;
-
-      const node = particleNodesRef.current[i];
-      if (node && cw > 0) {
-        const edgeFade =
-          nextPos < 0.08
-            ? Math.max(0, nextPos / 0.08)
-            : nextPos > 0.92
-            ? Math.max(0, (1.02 - nextPos) / 0.1)
-            : 1;
-        const stretch = p.type === 'streak' ? 1 + (particleSpeedRef.current - 1) * 0.16 : 1;
-        node.style.opacity = `${edgeFade}`;
-        node.style.transform = `translate3d(${nextPos * cw}px, -50%, 0) scaleX(${stretch})`;
-      }
-    }
-
-    // 2) Belt follows hover (mouse, delayed 380ms -> 4s ramp) or active touch gear
-    const targetBeltRamp = hoveredRef.current ? 1 : gear.beltTargetRamp;
-    if (hoveredRef.current) {
-      hoverElapsedRef.current += safeDelta;
-      if (hoverElapsedRef.current >= BELT_DELAY_MS) {
-        beltRampRef.current = Math.min(1, beltRampRef.current + safeDelta / BELT_RAMP_UP_MS);
-      }
-    } else {
-      hoverElapsedRef.current = 0;
-      if (beltRampRef.current < targetBeltRamp) {
-        beltRampRef.current = Math.min(
-          targetBeltRamp,
-          beltRampRef.current + safeDelta / 1600
-        );
-      } else if (beltRampRef.current > targetBeltRamp) {
-        beltRampRef.current = Math.max(
-          targetBeltRamp,
-          beltRampRef.current - safeDelta / BELT_RAMP_DOWN_MS
-        );
-      }
-    }
-
-    const r = beltRampRef.current;
-    rampMV.set(r);
-
-    const w = copyWidthRef.current;
-    const track = trackRef.current;
-    if (w > 0 && track) {
-      const currentBeltSpeed = 1 + (BELT_MAX_SPEED - 1) * (r * r);
-      let nextX = offsetPxRef.current + safeDelta * BASE_PX_PER_MS * currentBeltSpeed;
-      while (nextX >= 0) nextX -= w;
-      offsetPxRef.current = nextX;
-      // Direct GPU transform without dynamic filter toggling (prevents Chromium pop/clipping)
-      track.style.transform = `translate3d(${nextX}px, 0, 0)`;
-    }
-  });
+  }, [rampMV]);
 
   const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse') return;
@@ -233,26 +268,21 @@ const TechStream: React.FC = () => {
     burstIdRef.current += 1;
     const id = burstIdRef.current;
 
-    // Queue traveling data-burst wave (keep last 4 active for rapid clicks)
     setBursts((prev) => [...prev.slice(-3), id]);
 
     if (withKick) {
-      // Physical kick to both particles and ribbon so mouse click feels tangible
       particleSpeedRef.current = Math.min(PARTICLE_MAX_SPEED + 2.5, particleSpeedRef.current + 2.2);
       beltRampRef.current = Math.min(1, beltRampRef.current + 0.35);
     }
 
-    // Non-remounting spring recoil on the phone
     animate(phoneScale, [0.93, 1], { type: 'spring', stiffness: 420, damping: 16 });
 
-    // Trigger PC receiver impact right as the wave arrives (without remounting)
     if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
     flashTimerRef.current = window.setTimeout(() => {
       setPcFlash((c) => c + 1);
       animate(pcScale, [1.08, 1], { type: 'spring', stiffness: 360, damping: 14 });
     }, 340);
 
-    // Clean up finished wave
     window.setTimeout(() => {
       setBursts((prev) => prev.filter((item) => item !== id));
     }, 750);
@@ -261,7 +291,6 @@ const TechStream: React.FC = () => {
   const handleClick = () => {
     const isTouch = lastPointerTypeRef.current === 'touch' || lastPointerTypeRef.current === 'pen';
     if (isTouch) {
-      // Cycle: 0 (normal) -> 1 (medium) -> 2 (max) -> 0 (normal)
       const nextGear = ((touchGearRef.current + 1) % 3) as 0 | 1 | 2;
       touchGearRef.current = nextGear;
       setTouchGear(nextGear);
@@ -301,7 +330,6 @@ const TechStream: React.FC = () => {
           style={{ scale: phoneScale }}
           className="relative z-20 shrink-0 flex flex-col items-center"
         >
-          {/* Phone emit shockwave rings on click */}
           <AnimatePresence>
             {bursts.map((id) => (
               <motion.span
@@ -315,13 +343,10 @@ const TechStream: React.FC = () => {
             ))}
           </AnimatePresence>
           <div className="relative">
-            {/* Subtle hardware buttons (left side) */}
             <div className="absolute -left-[2px] top-4 sm:top-6 w-[2px] h-2.5 sm:h-3 rounded-l-xs bg-zinc-400 dark:bg-zinc-600" />
             <div className="absolute -left-[2px] top-8 sm:top-10 w-[2px] h-4 sm:h-5 rounded-l-xs bg-zinc-400 dark:bg-zinc-600" />
 
-            {/* Outer chassis with razor-thin bezel (fixed crisp proportions at every orientation) */}
             <div className="relative w-[48px] h-[92px] sm:w-[58px] sm:h-[112px] rounded-[11px] sm:rounded-[14px] p-[2px] bg-gradient-to-br from-zinc-300 via-zinc-500 to-zinc-700 dark:from-zinc-500 dark:via-zinc-700 dark:to-zinc-900 shadow-xl shadow-violet-600/20">
-              {/* Edge-to-edge display */}
               <div className="relative w-full h-full rounded-[9px] sm:rounded-[12px] bg-zinc-950 overflow-hidden flex flex-col items-center justify-between py-1.5 sm:py-2 px-1">
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-violet-600/20 via-zinc-950 to-fuchsia-600/25" />
                 <div
@@ -329,12 +354,10 @@ const TechStream: React.FC = () => {
                   className="pointer-events-none absolute -inset-4 bg-gradient-to-tr from-transparent via-white/10 to-transparent -rotate-25"
                 />
 
-                {/* Minimal dynamic island pill */}
                 <div className="relative z-10 w-4 sm:w-5 h-[3px] sm:h-[4px] rounded-full bg-black ring-1 ring-white/10 flex items-center justify-end pr-[1px]">
                   <span className="w-[2px] h-[2px] rounded-full bg-violet-400/70" />
                 </div>
 
-                {/* Live transmitting pulse core */}
                 <div className="relative z-10 flex flex-col items-center justify-center flex-1 w-full gap-1.5">
                   <div className="relative flex items-center justify-center">
                     <span className="animate-ping absolute inline-flex h-4 w-4 sm:h-5 sm:w-5 rounded-full bg-violet-500/50" />
@@ -352,10 +375,8 @@ const TechStream: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Slim bottom gesture bar */}
                 <div className="relative z-10 w-5 sm:w-7 h-[2px] rounded-full bg-white/40" />
 
-                {/* Glowing right data emitter edge */}
                 <div
                   className={`absolute right-0 top-1/2 -translate-y-1/2 w-[2px] h-10 sm:h-14 bg-gradient-to-b from-transparent via-violet-400 to-transparent transition-opacity duration-200 shadow-[0_0_12px_rgba(139,92,246,0.95)] ${
                     isActiveBoost ? 'opacity-100' : 'opacity-75'
@@ -368,7 +389,6 @@ const TechStream: React.FC = () => {
 
         {/* CENTER: Seamless Pixel-Wrapped Stream (Mobile -> PC) */}
         <div ref={corridorRef} className="relative flex-1 min-w-0 h-[92px] sm:h-[112px] flex items-center -mx-0.5">
-          {/* Subtle multi-lane guide rails */}
           <div
             aria-hidden="true"
             className="absolute inset-x-0 top-[28%] border-t border-dashed border-violet-500/20"
@@ -382,11 +402,15 @@ const TechStream: React.FC = () => {
             className="absolute inset-x-0 top-[72%] border-t border-dashed border-fuchsia-500/20"
           />
 
-          {/* Ambient corridor glow */}
+          {/* Lightweight radial ambient corridor glow (replaces expensive blur-xl filter) */}
           <motion.div
             aria-hidden="true"
-            style={{ opacity: glowOpacity }}
-            className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-14 sm:h-16 bg-gradient-to-r from-violet-600/20 via-violet-500/10 to-fuchsia-600/20 blur-xl"
+            style={{
+              opacity: glowOpacity,
+              background:
+                'radial-gradient(ellipse 65% 55% at 50% 50%, rgba(139, 92, 246, 0.2) 0%, rgba(192, 38, 211, 0.1) 50%, transparent 100%)',
+            }}
+            className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-24 sm:h-28"
           />
 
           {/* Click-triggered energy waves sweeping Mobile -> PC */}
@@ -431,7 +455,7 @@ const TechStream: React.FC = () => {
             ))}
           </div>
 
-          {/* Seamless 3-copy pixel-translated chip track (no nested backdrop-blur, no filter pop) */}
+          {/* Seamless 3-copy pixel-translated chip track */}
           <div className="relative z-10 w-full overflow-hidden py-3 [mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)]">
             <div ref={trackRef} className="flex w-max will-change-transform">
               <ChipRow copyRef={firstCopyRef} />
@@ -449,7 +473,6 @@ const TechStream: React.FC = () => {
           style={{ scale: pcScale }}
           className="relative z-20 shrink-0 flex flex-col items-center"
         >
-          {/* PC receiver impact ring */}
           <AnimatePresence>
             {pcFlash > 0 && (
               <motion.span
@@ -474,20 +497,17 @@ const TechStream: React.FC = () => {
                   aria-hidden="true"
                   className="pointer-events-none absolute -inset-4 bg-gradient-to-tr from-transparent via-white/8 to-transparent -rotate-20"
                 />
-                {/* Left receiver edge */}
                 <div
                   className={`absolute left-0 top-1/2 -translate-y-1/2 w-[2px] h-7 sm:h-12 bg-gradient-to-b from-transparent via-fuchsia-400 to-transparent transition-opacity duration-200 shadow-[0_0_12px_rgba(192,38,211,0.9)] ${
                     isActiveBoost ? 'opacity-100' : 'opacity-75'
                   }`}
                 />
-                {/* Mini code lines */}
                 <div className="relative z-10 h-[3px] w-9 sm:w-14 rounded-full bg-violet-400/50" />
                 <div className="relative z-10 h-[3px] w-11 sm:w-20 rounded-full bg-white/25" />
                 <div className="relative z-10 h-[3px] w-7 sm:w-12 rounded-full bg-fuchsia-400/50" />
                 <div className="relative z-10 hidden sm:block h-[3px] w-16 rounded-full bg-white/15" />
               </div>
             </div>
-            {/* Slim stand neck & base */}
             <div className="w-2.5 sm:w-3.5 h-2.5 sm:h-3 bg-gradient-to-b from-zinc-400 to-zinc-500 dark:from-zinc-600 dark:to-zinc-700" />
             <div className="w-9 sm:w-14 h-1 sm:h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-600" />
           </div>

@@ -17,13 +17,29 @@ import { projects, type ProjectItem } from '../data/portfolio';
 const renderProjectVisual = (img: ProjectItem['image'], title: string) => {
   if (typeof img === 'object') {
     const src = Object.values(img)[0];
-    return <img src={src} alt={title} className="w-full h-full object-cover rounded-xl" />;
+    return (
+      <img
+        src={src}
+        alt={title}
+        loading="lazy"
+        decoding="async"
+        className="w-full h-full object-cover rounded-xl"
+      />
+    );
   }
   if (img === 'shopping') return <FiShoppingBag className="text-xl text-violet-600" />;
   if (img === 'video') return <FiVideo className="text-xl text-violet-600" />;
   if (img === 'notes') return <FiBookOpen className="text-xl text-violet-600" />;
   if (img.startsWith('/') || img.includes('.')) {
-    return <img src={img} alt={title} className="w-full h-full object-cover rounded-xl" />;
+    return (
+      <img
+        src={img}
+        alt={title}
+        loading="lazy"
+        decoding="async"
+        className="w-full h-full object-cover rounded-xl"
+      />
+    );
   }
   return null;
 };
@@ -186,7 +202,7 @@ const Portfolio: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: false, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.6 }}
             className="space-y-4"
           >

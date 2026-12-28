@@ -1,7 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   motion,
-  useMotionTemplate,
   useMotionValue,
   useScroll,
   useSpring,
@@ -11,14 +10,20 @@ import { FiLayers, FiMessageCircle } from 'react-icons/fi';
 import TechStream from '../components/TechStream';
 import { Magnetic } from '../components/KineticUI';
 
+const HERO_SPOTLIGHT_RADIUS = 600;
+
 const Hero: React.FC = () => {
   const sectionRef = useRef<HTMLElement>(null);
+  const sectionOffsetRef = useRef({ left: 0, top: 0 });
+  const [finePointer, setFinePointer] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  });
+
   const mouseX = useMotionValue(400);
   const mouseY = useMotionValue(260);
   const smoothX = useSpring(mouseX, { stiffness: 120, damping: 24 });
   const smoothY = useSpring(mouseY, { stiffness: 120, damping: 24 });
-
-  const spotlight = useMotionTemplate`radial-gradient(600px circle at ${smoothX}px ${smoothY}px, rgba(124, 58, 237, 0.14), transparent 72%)`;
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -28,11 +33,35 @@ const Hero: React.FC = () => {
   const contentY = useTransform(scrollYProgress, [0, 1], [0, 90]);
   const contentOpacity = useTransform(scrollYProgress, [0, 0.75], [1, 0]);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
-    const rect = sectionRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    mouseX.set(e.clientX - rect.left);
-    mouseY.set(e.clientY - rect.top);
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const onMqChange = () => setFinePointer(mq.matches);
+    mq.addEventListener?.('change', onMqChange);
+
+    const measure = () => {
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      sectionOffsetRef.current = {
+        left: rect.left + window.scrollX,
+        top: rect.top + window.scrollY,
+      };
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (sectionRef.current) ro.observe(sectionRef.current);
+
+    return () => {
+      mq.removeEventListener?.('change', onMqChange);
+      ro.disconnect();
+    };
+  }, []);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    mouseX.set(e.pageX - sectionOffsetRef.current.left);
+    mouseY.set(e.pageY - sectionOffsetRef.current.top);
   };
 
   const headlineWords = ['Adapta', 'la', 'tecnología', 'al', 'ritmo', 'de', 'tu'];
@@ -41,16 +70,27 @@ const Hero: React.FC = () => {
     <section
       id="hero"
       ref={sectionRef}
-      onMouseMove={handleMouseMove}
+      onPointerMove={finePointer ? handlePointerMove : undefined}
       className="relative min-h-[100svh] flex flex-col items-center justify-center gap-[clamp(1.5rem,4.5svh,3.25rem)] overflow-hidden pt-[clamp(4.5rem,9svh,6.5rem)] pb-[clamp(1.25rem,3svh,2.25rem)]"
     >
-      {/* Dot grid + cursor spotlight */}
+      {/* Dot grid + GPU-composited cursor spotlight */}
       <div className="pointer-events-none absolute inset-0 bg-dot-grid [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_88%)]" />
-      <motion.div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{ background: spotlight }}
-      />
+      {finePointer && (
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 rounded-full"
+          style={{
+            width: HERO_SPOTLIGHT_RADIUS * 2,
+            height: HERO_SPOTLIGHT_RADIUS * 2,
+            marginLeft: -HERO_SPOTLIGHT_RADIUS,
+            marginTop: -HERO_SPOTLIGHT_RADIUS,
+            x: smoothX,
+            y: smoothY,
+            background:
+              'radial-gradient(circle at center, rgba(124, 58, 237, 0.14) 0%, transparent 72%)',
+          }}
+        />
+      )}
 
       {/* Main Content with Scroll Parallax */}
       <motion.div

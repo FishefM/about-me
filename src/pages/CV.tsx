@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { FiMail, FiPhone, FiMapPin, FiBookOpen, FiStar, FiBriefcase, FiCpu, FiLayout } from 'react-icons/fi';
-import perfilImage from '../assets/perfil.png';
+import perfilImage from '../assets/perfil.webp';
 import { softSkills, technicalSkills } from '../data/skills';
 import { experiences } from '../data/experience';
 import { projects } from '../data/portfolio';

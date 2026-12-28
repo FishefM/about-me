@@ -67,7 +67,7 @@ const Experience: React.FC = () => {
         <motion.div
           initial={{ opacity: 0, y: 20, rotateX: 20 }}
           whileInView={{ opacity: 1, y: 0, rotateX: 0 }}
-          viewport={{ once: false, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           style={{ transformPerspective: 900 }}
           className="text-center space-y-4"
@@ -131,7 +131,7 @@ const Experience: React.FC = () => {
                     rotateY: 0,
                     scale: 1,
                   }}
-                  viewport={{ once: false, amount: 0.2 }}
+                  viewport={{ once: true, amount: 0.2 }}
                   transition={{
                     duration: 0.75,
                     delay: i * 0.08,
@@ -144,7 +144,7 @@ const Experience: React.FC = () => {
                   <motion.span
                     initial={{ scale: 0, rotateY: -180 }}
                     whileInView={{ scale: isLit ? 1.08 : 1, rotateY: 0 }}
-                    viewport={{ once: false, amount: 0.3 }}
+                    viewport={{ once: true, amount: 0.3 }}
                     transition={{
                       type: 'spring',
                       stiffness: 260,
