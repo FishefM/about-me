@@ -44,12 +44,12 @@ const About: React.FC = () => (
           className="space-y-4"
         >
           <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
-            01 Sobre mí
+            Sobre mí
           </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight leading-[1.1]">
-            Código sólido con{' '}
+            {'La '}
             <span className="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">
-              interacción viva.
+              presentación.
             </span>
           </h2>
         </motion.div>
@@ -63,10 +63,10 @@ const About: React.FC = () => (
         >
           <p>
             Siempre me ha interesado llevar la ingeniería y la ciencia a herramientas prácticas.
-            Construyo desde aplicaciones móviles <span className="text-zinc-900 dark:text-white font-semibold">local-first</span> hasta plataformas web de e-commerce y sistemas IoT conectados a hardware real.
+            Construyo desde <span className="text-zinc-900 dark:text-white font-semibold">aplicaciones móviles</span> hasta plataformas web ERP y sistemas IoT conectados a hardware real.
           </p>
           <p>
-            Me gusta que el software no solo funcione bien por dentro, sino que también se sienta rápido, responsivo y cuidado en cada micro-interacción.
+            Me gusta que el software no solo funcione bien por dentro, sino que también se sienta rápido, pulido y cuidado en cada micro-interacción.
           </p>
         </motion.div>
 

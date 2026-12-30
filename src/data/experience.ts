@@ -16,7 +16,7 @@ export const experiences: ExperienceItem[] = [
   },
   {
     company: 'Emtix',
-    role: 'Software Engineer',
+    role: 'Software Developer',
     period: '2025 — 2026',
     desc: 'Desarrollo de aplicaciones web y móviles.',
     current: false

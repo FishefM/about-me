@@ -10,6 +10,7 @@ import {
   FiCalendar, 
   FiCode, 
   FiLayers,
+  FiShield,
   FiTerminal,
   FiX,
   FiMail,
@@ -19,6 +20,7 @@ import {
 } from 'react-icons/fi';
 import TechIcon from '../components/TechIcon';
 import { projects, type ProjectItem } from '../data/portfolio';
+import { technicalSkills } from '../data/skills';
 
 const renderProjectIcon = (img: string | { [key: string]: string }, title: string) => {
   if (typeof img === 'object') {
@@ -28,6 +30,8 @@ const renderProjectIcon = (img: string | { [key: string]: string }, title: strin
   if (img === 'shopping') return <FiShoppingBag className="text-xl text-violet-500" />;
   if (img === 'video') return <FiVideo className="text-xl text-violet-500" />;
   if (img === 'notes') return <FiBookOpen className="text-xl text-violet-500" />;
+  if (img === 'erp') return <FiLayers className="text-xl text-violet-500" />;
+  if (img === 'access') return <FiShield className="text-xl text-violet-500" />;
   if (img.startsWith('/') || img.includes('.')) {
     return <img src={img} alt={title} className="w-full h-full object-cover rounded-2xl" />;
   }
@@ -113,23 +117,41 @@ const Dev: React.FC = () => {
           </p>
         </div>
 
-        {/* Quick Stats Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-2">
-          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            <span className="block text-2xl sm:text-3xl font-black text-violet-600 dark:text-violet-400">{projects.length}</span>
-            <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">Proyectos documentados</span>
+        {/* Technologies Container */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Tecnologías ({technicalSkills.length})
+            </span>
+            {searchQuery && technicalSkills.includes(searchQuery) && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="text-xs font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+              >
+                Limpiar filtro
+              </button>
+            )}
           </div>
-          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            <span className="block text-2xl sm:text-3xl font-black text-fuchsia-600 dark:text-fuchsia-400">{categories.length - 1}</span>
-            <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">Áreas de especialidad</span>
-          </div>
-          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            <span className="block text-2xl sm:text-3xl font-black text-violet-600 dark:text-violet-400">100%</span>
-            <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">Responsive & Mobile First</span>
-          </div>
-          <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            <span className="block text-2xl sm:text-3xl font-black text-fuchsia-600 dark:text-fuchsia-400">Full</span>
-            <span className="text-xs sm:text-sm font-medium text-zinc-500 dark:text-zinc-400">Web, Móvil & IoT</span>
+          <div className="flex flex-wrap gap-2">
+            {technicalSkills.map((tech) => {
+              const isActive = searchQuery.toLowerCase() === tech.toLowerCase();
+              return (
+                <button
+                  key={tech}
+                  type="button"
+                  onClick={() => setSearchQuery(isActive ? '' : tech)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-violet-600 text-white border-violet-600 shadow-md shadow-violet-500/20'
+                      : 'bg-zinc-50 dark:bg-zinc-800/70 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700/80 hover:border-violet-500/50 hover:text-violet-600 dark:hover:text-violet-400'
+                  }`}
+                >
+                  <TechIcon name={tech} className={`text-sm sm:text-base shrink-0 ${isActive ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />
+                  <span>{tech}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </motion.div>
@@ -319,11 +341,13 @@ const Dev: React.FC = () => {
                       className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md active:scale-95 ${
                         project.id === 'kallyfit'
                           ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:brightness-110 shadow-emerald-500/20'
-                          : 'border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-violet-500 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          : project.id === 'sbridge'
+                            ? 'bg-gradient-to-r from-[#2f9af9] to-[#d046d2] text-[#041028] hover:brightness-110 shadow-[#2f9af9]/25'
+                            : 'border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:border-violet-500 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                       }`}
                     >
                       <FiExternalLink className="text-base" />
-                      <span>{project.id === 'kallyfit' ? 'Conoce la App' : 'Demo'}</span>
+                      <span>{project.id === 'kallyfit' || project.id === 'sbridge' ? 'Conoce la App' : 'Demo'}</span>
                     </Link>
                   )}
                 </div>

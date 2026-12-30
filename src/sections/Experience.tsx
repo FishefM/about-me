@@ -73,12 +73,12 @@ const Experience: React.FC = () => {
           className="text-center space-y-4"
         >
           <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
-            02 Trayectoria
+            Trayectoria
           </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight">
             Donde he{' '}
             <span className="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">
-              construido.
+              trabajado.
             </span>
           </h2>
         </motion.div>
@@ -151,17 +151,15 @@ const Experience: React.FC = () => {
                       damping: 18,
                     }}
                     style={{ transformPerspective: 500 }}
-                    className={`absolute -left-[29px] sm:-left-[39px] top-8 flex h-4 w-4 items-center justify-center rounded-full border-2 transition-all duration-300 ${
-                      isLit
-                        ? litDotClass
-                        : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950'
-                    }`}
+                    className={`absolute -left-[29px] sm:-left-[39px] top-8 flex h-4 w-4 items-center justify-center rounded-full border-2 transition-all duration-300 ${isLit
+                      ? litDotClass
+                      : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950'
+                      }`}
                   >
                     {isLit && (
                       <span
-                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-55 ${
-                          isLowerNode ? 'bg-fuchsia-400' : 'bg-violet-400'
-                        }`}
+                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-55 ${isLowerNode ? 'bg-fuchsia-400' : 'bg-violet-400'
+                          }`}
                       />
                     )}
                   </motion.span>
@@ -170,11 +168,10 @@ const Experience: React.FC = () => {
                   <SpotlightCard
                     tilt
                     spotlightColor="rgba(124, 58, 237, 0.18)"
-                    className={`rounded-3xl border p-6 sm:p-8 transition-colors duration-300 shadow-lg shadow-zinc-900/5 dark:shadow-black/30 ${
-                      isLit
-                        ? 'bg-white dark:bg-zinc-900 border-violet-600/40 shadow-violet-600/10'
-                        : 'bg-white/85 dark:bg-zinc-900/75 border-zinc-200 dark:border-zinc-800 hover:border-violet-600/40'
-                    }`}
+                    className={`rounded-3xl border p-6 sm:p-8 transition-colors duration-300 shadow-lg shadow-zinc-900/5 dark:shadow-black/30 ${isLit
+                      ? 'bg-white dark:bg-zinc-900 border-violet-600/40 shadow-violet-600/10'
+                      : 'bg-white/85 dark:bg-zinc-900/75 border-zinc-200 dark:border-zinc-800 hover:border-violet-600/40'
+                      }`}
                   >
                     <div style={{ transformStyle: 'preserve-3d' }}>
                       <div

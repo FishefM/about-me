@@ -1,19 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import TechIcon from './TechIcon';
-
-const stack = [
-  'React Native',
-  'Expo',
-  'Kotlin',
-  'TypeScript',
-  'React',
-  'Next.js',
-  'Node.js',
-  'Supabase',
-  'Tailwind',
-  'Vite',
-];
+import { techStreamStack } from '../data/skills';
 
 const particles: Array<{
   top: string;
@@ -49,7 +37,7 @@ const PARTICLE_DECEL_TAU_MS = 750;
 const ChipRow: React.FC<{ copyRef?: React.RefObject<HTMLDivElement | null> }> = React.memo(
   ({ copyRef }) => (
     <div ref={copyRef} className="flex shrink-0 items-center gap-4 sm:gap-5 pr-4 sm:pr-5">
-      {stack.map((tech) => (
+      {techStreamStack.map((tech) => (
         <div
           key={tech}
           className="group/chip flex items-center gap-2 shrink-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/70 hover:shadow-md hover:shadow-violet-600/15 text-zinc-700 dark:text-zinc-200 hover:text-violet-600 dark:hover:text-violet-400 transition-colors duration-200"

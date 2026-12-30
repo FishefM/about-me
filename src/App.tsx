@@ -13,6 +13,7 @@ const Dev = lazy(() => import('./pages/Dev'));
 const KallyfitLanding = lazy(() => import('./pages/KallyfitLanding'));
 const KallyfitLeaderboard = lazy(() => import('./pages/KallyfitLeaderboard'));
 const KallyfitPrivacy = lazy(() => import('./pages/KallyfitPrivacy'));
+const SBridgeLanding = lazy(() => import('./pages/SBridgeLanding'));
 
 const RouteFallback = () => (
   <div className="min-h-[60vh] flex items-center justify-center">
@@ -32,6 +33,7 @@ function App() {
               <Route path="notes" element={<Notes />} />
               <Route path="dev" element={<Dev />} />
               <Route path="dev/kallyfit" element={<KallyfitLanding />} />
+              <Route path="dev/sbridge" element={<SBridgeLanding />} />
               <Route path="dev/kallyfit/leaderboard" element={<KallyfitLeaderboard />} />
               <Route path="dev/kallyfit/privacy" element={<KallyfitPrivacy />} />
               <Route path="dev/kallyfit/privacidad" element={<KallyfitPrivacy />} />

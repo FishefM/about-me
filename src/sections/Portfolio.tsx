@@ -7,6 +7,8 @@ import {
   FiShoppingBag,
   FiVideo,
   FiBookOpen,
+  FiLayers,
+  FiShield,
   FiX,
   FiArrowUpRight,
 } from 'react-icons/fi';
@@ -30,6 +32,8 @@ const renderProjectVisual = (img: ProjectItem['image'], title: string) => {
   if (img === 'shopping') return <FiShoppingBag className="text-xl text-violet-600" />;
   if (img === 'video') return <FiVideo className="text-xl text-violet-600" />;
   if (img === 'notes') return <FiBookOpen className="text-xl text-violet-600" />;
+  if (img === 'erp') return <FiLayers className="text-xl text-violet-600" />;
+  if (img === 'access') return <FiShield className="text-xl text-violet-600" />;
   if (img.startsWith('/') || img.includes('.')) {
     return (
       <img
@@ -207,12 +211,12 @@ const Portfolio: React.FC = () => {
             className="space-y-4"
           >
             <span className="inline-block font-mono text-xs uppercase tracking-[0.2em] text-violet-600 font-semibold">
-              03 Portafolio
+              Portafolio
             </span>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight">
               Proyectos{' '}
               <span className="bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">
-                interactivos.
+                principales.
               </span>
             </h2>
             <p className="text-zinc-600 dark:text-zinc-400 text-sm sm:text-base max-w-md">
@@ -229,11 +233,10 @@ const Portfolio: React.FC = () => {
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`relative px-4 py-2 rounded-xl font-mono text-xs font-semibold transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'text-white dark:text-white'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-                  }`}
+                  className={`relative px-4 py-2 rounded-xl font-mono text-xs font-semibold transition-colors cursor-pointer ${isSelected
+                    ? 'text-white dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                    }`}
                 >
                   {isSelected && (
                     <motion.span
@@ -292,11 +295,10 @@ const Portfolio: React.FC = () => {
                         tilt
                         spotlightColor="rgba(124, 58, 237, 0.18)"
                         onClick={() => setActiveProject(project)}
-                        className={`group h-full rounded-3xl bg-white dark:bg-zinc-900 border transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-xl hover:shadow-violet-600/5 ${
-                          isExpanded
-                            ? 'border-violet-600/45 shadow-md shadow-violet-600/5'
-                            : 'border-zinc-200 dark:border-zinc-800 hover:border-violet-600/50'
-                        }`}
+                        className={`group h-full rounded-3xl bg-white dark:bg-zinc-900 border transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-xl hover:shadow-violet-600/5 ${isExpanded
+                          ? 'border-violet-600/45 shadow-md shadow-violet-600/5'
+                          : 'border-zinc-200 dark:border-zinc-800 hover:border-violet-600/50'
+                          }`}
                       >
                         {renderCardContent(project)}
                       </SpotlightCard>
@@ -311,9 +313,8 @@ const Portfolio: React.FC = () => {
         {/* Responsive grid for mobile/tablet AND for filtered categories */}
         <motion.div
           layout
-          className={`grid sm:grid-cols-2 lg:grid-cols-3 gap-6 ${
-            selectedCategory === 'Todos' ? 'lg:hidden' : ''
-          }`}
+          className={`grid sm:grid-cols-2 lg:grid-cols-3 gap-6 ${selectedCategory === 'Todos' ? 'lg:hidden' : ''
+            }`}
         >
           <AnimatePresence mode="popLayout">
             {filtered.map((project, idx) => (

@@ -18,9 +18,21 @@ import {
   SiExpo,
   SiKotlin,
   SiAndroidstudio,
-  SiEspressif
+  SiEspressif,
+  SiRust,
+  SiTauri,
+  SiAndroid,
+  SiLinux,
+  SiExpress,
+  SiTailscale,
+  SiPython,
+  SiErpnext,
+  SiFrappe,
+  SiGithubactions,
+  SiSqlite,
+  SiObsidian
 } from 'react-icons/si';
-import { FaAws } from 'react-icons/fa6';
+import { FaAws, FaWindows } from 'react-icons/fa6';
 import { TbBrandReactNative } from 'react-icons/tb';
 
 interface TechIconProps {
@@ -33,6 +45,7 @@ const iconMap: { [key: string]: React.ElementType } = {
   'Next.js': SiNextdotjs,
   'TypeScript': SiTypescript,
   'Node.js': SiNodedotjs,
+  'Express': SiExpress,
   'PostgreSQL': SiPostgresql,
   'Docker': SiDocker,
   'AWS': FaAws,
@@ -47,7 +60,20 @@ const iconMap: { [key: string]: React.ElementType } = {
   'Firebase': SiFirebase,
   'Expo': SiExpo,
   'Kotlin': SiKotlin,
+  'Android': SiAndroid,
   'Android Studio': SiAndroidstudio,
+  'Linux': SiLinux,
+  'Windows': FaWindows,
+  'Rust': SiRust,
+  'Tauri': SiTauri,
+  'Tauri v2': SiTauri,
+  'Tailscale': SiTailscale,
+  'Python': SiPython,
+  'ERPNext': SiErpnext,
+  'Frappe': SiFrappe,
+  'GitHub Actions': SiGithubactions,
+  'SQLite': SiSqlite,
+  'Obsidian': SiObsidian,
   'ESP32': SiEspressif,
   'React Native': TbBrandReactNative,
   'React / Next.js': SiReact, // Special case for About.tsx

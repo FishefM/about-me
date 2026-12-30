@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiShuffle, FiRotateCcw, FiCheck } from 'react-icons/fi';
 import { TbRotate3D } from 'react-icons/tb';
 import TechIcon from './TechIcon';
-import { technicalSkills } from '../data/skills';
+import { cubeSkills } from '../data/skills';
 
 type Axis = 'x' | 'y' | 'z';
 type Dir = 1 | -1;
@@ -28,33 +28,33 @@ interface FaceSpec {
 const FACES: FaceSpec[] = [
   {
     key: 'front',
-    skill: technicalSkills[0] ?? 'React / Next.js',
-    shortLabel: 'React / Next',
+    skill: cubeSkills[0] ?? 'React',
+    shortLabel: 'React',
     normal: [0, 0, 1],
-    bg: 'bg-sky-500/90 dark:bg-sky-500/85',
-    border: 'border-sky-300/60',
+    bg: 'bg-blue-600/90 dark:bg-blue-600/85',
+    border: 'border-blue-300/60',
     iconColor: 'text-white',
-    dotColor: 'bg-sky-400',
+    dotColor: 'bg-blue-500',
     viewX: -18,
     viewY: -22,
     faceTransform: (h) => `translateZ(${h}px)`,
   },
   {
     key: 'right',
-    skill: technicalSkills[1] ?? 'TypeScript',
-    shortLabel: 'TypeScript',
+    skill: cubeSkills[1] ?? 'Rust',
+    shortLabel: 'Rust',
     normal: [1, 0, 0],
-    bg: 'bg-blue-600/90 dark:bg-blue-600/85',
-    border: 'border-blue-300/60',
+    bg: 'bg-red-600/90 dark:bg-red-600/85',
+    border: 'border-red-300/60',
     iconColor: 'text-white',
-    dotColor: 'bg-blue-500',
+    dotColor: 'bg-red-500',
     viewX: -18,
     viewY: -112,
     faceTransform: (h) => `rotateY(90deg) translateZ(${h}px)`,
   },
   {
     key: 'top',
-    skill: technicalSkills[2] ?? 'Expo',
+    skill: cubeSkills[2] ?? 'Expo',
     shortLabel: 'Expo',
     normal: [0, -1, 0],
     bg: 'bg-zinc-100 dark:bg-zinc-200',
@@ -67,39 +67,39 @@ const FACES: FaceSpec[] = [
   },
   {
     key: 'left',
-    skill: technicalSkills[3] ?? 'React Native',
-    shortLabel: 'React Native',
+    skill: cubeSkills[3] ?? 'Kotlin',
+    shortLabel: 'Kotlin',
     normal: [-1, 0, 0],
-    bg: 'bg-violet-600/95 dark:bg-violet-600/90',
-    border: 'border-violet-300/60',
+    bg: 'bg-gradient-to-br from-fuchsia-600 to-orange-500',
+    border: 'border-orange-300/60',
     iconColor: 'text-white',
-    dotColor: 'bg-violet-500',
+    dotColor: 'bg-fuchsia-500',
     viewX: -18,
     viewY: 68,
     faceTransform: (h) => `rotateY(-90deg) translateZ(${h}px)`,
   },
   {
     key: 'bottom',
-    skill: technicalSkills[4] ?? 'Kotlin',
-    shortLabel: 'Kotlin',
+    skill: cubeSkills[4] ?? 'Linux',
+    shortLabel: 'Linux',
     normal: [0, 1, 0],
-    bg: 'bg-gradient-to-br from-fuchsia-600 to-orange-500',
-    border: 'border-orange-300/60',
-    iconColor: 'text-white',
-    dotColor: 'bg-fuchsia-500',
+    bg: 'bg-yellow-300/95 dark:bg-yellow-300/90',
+    border: 'border-yellow-100/80',
+    iconColor: 'text-zinc-950',
+    dotColor: 'bg-yellow-300',
     viewX: 62,
     viewY: -22,
     faceTransform: (h) => `rotateX(-90deg) translateZ(${h}px)`,
   },
   {
     key: 'back',
-    skill: technicalSkills[5] ?? 'Supabase',
+    skill: cubeSkills[5] ?? 'Supabase',
     shortLabel: 'Supabase',
     normal: [0, 0, -1],
-    bg: 'bg-emerald-500/90 dark:bg-emerald-500/85',
-    border: 'border-emerald-300/60',
+    bg: 'bg-emerald-300/90 dark:bg-emerald-300/85',
+    border: 'border-emerald-100/80',
     iconColor: 'text-zinc-950',
-    dotColor: 'bg-emerald-400',
+    dotColor: 'bg-emerald-200',
     viewX: -18,
     viewY: 158,
     faceTransform: (h) => `rotateY(180deg) translateZ(${h}px)`,
@@ -338,9 +338,8 @@ const CubieView = React.memo<CubieViewProps>(
                 touchAction: 'none',
                 outline: '1px solid transparent',
               }}
-              className={`absolute inset-0 rounded-[12px] bg-[#141418] p-[7px] flex items-center justify-center select-none ${
-                stickerSpec ? 'cursor-grab active:cursor-grabbing' : ''
-              }`}
+              className={`absolute inset-0 rounded-[12px] bg-[#141418] p-[7px] flex items-center justify-center select-none ${stickerSpec ? 'cursor-grab active:cursor-grabbing' : ''
+                }`}
             >
               {stickerSpec && (
                 <>
@@ -364,7 +363,7 @@ const CubieView = React.memo<CubieViewProps>(
 );
 CubieView.displayName = 'CubieView';
 
-const DEFAULT_VIEW = { x: -24, y: -32 };
+const DEFAULT_VIEW = { x: -28, y: -45 };
 
 const TechRubiksCube: React.FC = () => {
   const [cubies, setCubies] = useState<Cubie[]>(() => createSolvedCubies());
@@ -657,8 +656,8 @@ const TechRubiksCube: React.FC = () => {
     ? activeMove.axis === 'x'
       ? 0
       : activeMove.axis === 'y'
-      ? 1
-      : 2
+        ? 1
+        : 2
     : null;
 
   const { staticCubies, turningCubies } = useMemo(() => {
@@ -685,8 +684,8 @@ const TechRubiksCube: React.FC = () => {
     ? activeMove.axis === 'x'
       ? { rotateX: activeMove.dir * 90 }
       : activeMove.axis === 'y'
-      ? { rotateY: activeMove.dir * 90 }
-      : { rotateZ: activeMove.dir * 90 }
+        ? { rotateY: activeMove.dir * 90 }
+        : { rotateZ: activeMove.dir * 90 }
     : {};
 
   return (
@@ -699,9 +698,8 @@ const TechRubiksCube: React.FC = () => {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         style={{ perspective: '950px', touchAction: allowTouchCapture ? 'none' : 'pan-y' }}
-        className={`relative h-[265px] sm:h-[300px] w-full flex items-center justify-center select-none ${
-          allowTouchCapture ? 'cursor-grab active:cursor-grabbing' : ''
-        }`}
+        className={`relative h-[265px] sm:h-[300px] w-full flex items-center justify-center select-none ${allowTouchCapture ? 'cursor-grab active:cursor-grabbing' : ''
+          }`}
       >
         {/* Lightweight radial ambient glow (replaces expensive blur-3xl filter) */}
         <div
@@ -802,11 +800,10 @@ const TechRubiksCube: React.FC = () => {
             aria-label={mobileInteractive ? 'Desactivar giro 3D de cámara' : 'Activar giro 3D de cámara'}
             aria-pressed={mobileInteractive}
             title={mobileInteractive ? 'Desactivar cámara 3D' : 'Girar cámara 3D'}
-            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-all cursor-pointer ${
-              mobileInteractive
-                ? 'bg-violet-600 text-white border-violet-500 shadow-lg shadow-violet-600/35 ring-2 ring-violet-400/40'
-                : 'bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border-zinc-300/60 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300'
-            }`}
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-all cursor-pointer ${mobileInteractive
+              ? 'bg-violet-600 text-white border-violet-500 shadow-lg shadow-violet-600/35 ring-2 ring-violet-400/40'
+              : 'bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border-zinc-300/60 dark:border-zinc-800/80 text-zinc-700 dark:text-zinc-300'
+              }`}
           >
             <TbRotate3D className="text-base" />
           </button>
@@ -826,8 +823,8 @@ const TechRubiksCube: React.FC = () => {
           type="button"
           onClick={handleSolve}
           disabled={isSolving || (solved && moveCount === 0)}
-          aria-label="Resolver cubo con algoritmo Thistlethwaite"
-          title="Resolver (Thistlethwaite)"
+          aria-label="Resolver cubo"
+          title="Resolver"
           className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-zinc-200/70 dark:bg-zinc-900/70 hover:bg-violet-600 hover:text-white border border-zinc-300/60 dark:border-zinc-800/80 disabled:opacity-40 disabled:hover:bg-zinc-200/70 dark:disabled:hover:bg-zinc-900/70 disabled:hover:text-zinc-700 dark:disabled:hover:text-zinc-300 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer disabled:cursor-default"
         >
           <FiRotateCcw className={`text-sm ${isSolving ? 'animate-spin' : ''}`} />
